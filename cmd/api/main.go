@@ -122,6 +122,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	mfaWrapper, err := configuredMFAKeyWrapper(keyWrapper)
+	if err != nil {
+		return err
+	}
 	authService, err := auth.NewService(authStore, passwordHasher, cfg.Auth.SessionTTL)
 	if err != nil {
 		return err
@@ -131,7 +135,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("MFA SecretStore: %w", err)
 		}
-		mfaService, err := auth.NewMFAService(authStore, secretStore, keyWrapper)
+		mfaService, err := auth.NewMFAService(authStore, secretStore, mfaWrapper)
 		if err != nil {
 			return err
 		}
@@ -290,7 +294,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	teamService, err := team.NewService(teamStore, keyWrapper, authService, teamInvitationSender, passwordHasher, cfg.Staff.InviteURL)
+	teamService, err := team.NewService(teamStore, mfaWrapper, authService, teamInvitationSender, passwordHasher, cfg.Staff.InviteURL)
 	if err != nil {
 		return err
 	}

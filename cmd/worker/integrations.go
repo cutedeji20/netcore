@@ -13,9 +13,13 @@ func configuredIntegrationKeyWrapper(cfg *config.Config) (integrations.KeyWrappe
 	}
 	switch cfg.IntegrationCrypto.Backend {
 	case "disabled":
-		return integrations.NewUnavailableKeyWrapper(), nil
+		return integrations.ConfigureLocalCredentialWrites(integrations.NewUnavailableKeyWrapper())
 	case "azure-key-vault":
-		return integrations.NewManagedIdentityKeyWrapper(cfg.IntegrationCrypto.KEKID)
+		legacy, err := integrations.NewManagedIdentityKeyWrapper(cfg.IntegrationCrypto.KEKID)
+		if err != nil {
+			return nil, err
+		}
+		return integrations.ConfigureLocalCredentialWrites(legacy)
 	default:
 		return nil, errors.New("integration crypto backend is invalid")
 	}

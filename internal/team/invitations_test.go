@@ -3,6 +3,8 @@ package team
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,6 +89,39 @@ func TestCompletedRecoveryEnrollsUserScopedMFA(t *testing.T) {
 	}
 	if _, err := auth.OpenTOTPSecret(context.Background(), testInvitationWrapper{}, store.recovery.TenantID, "user-mfa-totp", store.recovery.UserID, store.enrolledMFA); err != nil {
 		t.Fatalf("enrolled recovery MFA cannot be opened for the user: %v", err)
+	}
+}
+
+func TestRecoveryEnrollsAndVerifiesWithLocalKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mfa-key")
+	if err := os.WriteFile(path, []byte("01234567890123456789012345678901"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wrapper, err := envelope.NewLocalWrapper(path, "hostinger-mfa:v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, digest, err := newInvitationToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &memoryInvitationStore{recovery: MFARecovery{ID: "55555555-5555-4555-8555-555555555555", TenantID: teamTestTenantID, UserID: "33333333-3333-4333-8333-333333333333", Email: "staff@example.test", Status: "PENDING", ExpiresAt: time.Now().Add(time.Hour)}, recoveryDigest: digest}
+	service := newInvitationServiceWithStore(t, store, acceptingStepUp{}, &recordingSender{})
+	service.wrapper = wrapper
+	setup, err := service.PrepareMFARecovery(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := totp.Code(setup.ManualKey, time.Now(), totp.DefaultDigits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.CompleteMFARecovery(context.Background(), CompleteMFARecoveryInput{Token: token, MFACode: code}); err != nil {
+		t.Fatal(err)
+	}
+	secret, err := auth.OpenTOTPSecret(context.Background(), wrapper, store.recovery.TenantID, "user-mfa-totp", store.recovery.UserID, store.enrolledMFA)
+	if err != nil || secret != setup.ManualKey {
+		t.Fatalf("recovery secret did not reopen: %v", err)
 	}
 }
 

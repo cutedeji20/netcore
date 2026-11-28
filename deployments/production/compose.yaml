@@ -75,6 +75,10 @@ services:
       # versioned, non-exportable Key Vault key. No provider key is an env var.
       NETCORE_INTEGRATION_CRYPTO_BACKEND: ${NETCORE_INTEGRATION_CRYPTO_BACKEND:-disabled}
       NETCORE_INTEGRATION_KEK_ID: ${NETCORE_INTEGRATION_KEK_ID:-}
+      NETCORE_MFA_LOCAL_KEY_FILE: ${NETCORE_MFA_LOCAL_KEY_FILE:-}
+      NETCORE_MFA_LOCAL_KEY_ID: ${NETCORE_MFA_LOCAL_KEY_ID:-}
+      NETCORE_PROVIDER_LOCAL_KEY_FILE: ${NETCORE_PROVIDER_LOCAL_KEY_FILE:-}
+      NETCORE_PROVIDER_LOCAL_KEY_ID: ${NETCORE_PROVIDER_LOCAL_KEY_ID:-}
       # Private VPN/control-plane address only. It is used when generating a
       # one-time router AAA package and must never be the public VM address.
       NETCORE_RADIUS_SERVER_ADDRESS: ${NETCORE_RADIUS_SERVER_ADDRESS:-}
@@ -106,6 +110,8 @@ services:
     environment:
       NETCORE_ENV: production
       NETCORE_SERVICE_NAME: netcore-worker
+      NETCORE_PROVIDER_LOCAL_KEY_FILE: ${NETCORE_PROVIDER_LOCAL_KEY_FILE:-}
+      NETCORE_PROVIDER_LOCAL_KEY_ID: ${NETCORE_PROVIDER_LOCAL_KEY_ID:-}
       NETCORE_DB_DSN_FILE: /run/netcore/runtime/db_dsn
       NETCORE_REDIS_ADDR: redis:6379
       NETCORE_REDIS_PASSWORD_FILE: /run/netcore/runtime/redis_password
