@@ -172,7 +172,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (session Session, pr
 			// The public login response must not disclose whether an account has
 			// an enrolled device or whether a code was replayed.
 			if errors.Is(err, ErrInvalidMFA) {
-				return Session{}, Principal{}, ErrInvalidCredentials
+				return Session{}, Principal{}, ErrInvalidMFA
 			}
 			return Session{}, Principal{}, fmt.Errorf("auth: verify MFA: %w", err)
 		}

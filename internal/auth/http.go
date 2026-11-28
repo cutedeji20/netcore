@@ -107,6 +107,10 @@ func (h *HTTP) login(w http.ResponseWriter, r *http.Request) {
 		IP:         h.clientIP(r),
 		UserAgent:  r.UserAgent(),
 	})
+	if errors.Is(err, ErrInvalidMFA) {
+		security.WriteError(w, r, http.StatusUnauthorized, "INVALID_MFA", "The authenticator code was not accepted. Check your phone time and try a new code.")
+		return
+	}
 	if errors.Is(err, ErrInvalidCredentials) {
 		security.WriteError(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials.")
 		return

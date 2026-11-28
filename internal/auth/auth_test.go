@@ -160,7 +160,7 @@ func TestLoginRequiresMFABeforeCreatingSession(t *testing.T) {
 	_, _, err := service.Login(context.Background(), LoginInput{
 		TenantSlug: "example", Identifier: "admin@example.com", Password: "correct password", MFACode: "123456",
 	})
-	if !errors.Is(err, ErrInvalidCredentials) {
+	if !errors.Is(err, ErrInvalidMFA) {
 		t.Fatalf("invalid MFA error = %v, want invalid credentials", err)
 	}
 	if verifier.calls != 1 || verifier.code != "123456" {

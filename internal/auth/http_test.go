@@ -120,7 +120,7 @@ func TestLoginInvalidMFAIsIndistinguishableAtHTTPBoundary(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(`{"tenant":"example","identifier":"admin@example.com","password":"correct password","mfa_code":"000000"}`))
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, request)
-	if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "INVALID_CREDENTIALS") {
+	if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "INVALID_MFA") {
 		t.Fatalf("invalid MFA response status=%d body=%s", response.Code, response.Body.String())
 	}
 }

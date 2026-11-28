@@ -180,7 +180,10 @@ async function submitLogin(event) {
     });
     password = "";
     if (!response.ok) {
-      showLogin(response.status === 401 ? "The sign-in details were not accepted." : "Sign-in is temporarily unavailable. Please try again later.");
+      const body = await response.json().catch(() => ({}));
+      const code = body && body.error && body.error.code;
+      const message = code === "INVALID_MFA" ? "The authenticator code was not accepted. Check your phone time and try a new code." : code === "TOO_MANY_REQUESTS" ? "Too many sign-in attempts. Please wait and try again." : response.status === 401 ? "The email or password was not accepted." : "Sign-in is temporarily unavailable. Please try again later.";
+      showLogin(message);
       return;
     }
     await establishSession();
