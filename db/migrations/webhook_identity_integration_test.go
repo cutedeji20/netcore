@@ -171,3 +171,54 @@ func TestRestorePaymentIdentityPostgres(t *testing.T) {
 		t.Fatal("duplicate payment ID accepted")
 	}
 }
+
+func TestRestoreGatewaySelectionIdentityPostgres(t *testing.T) {
+	dsn := os.Getenv("NETCORE_WEBHOOK_MIGRATION_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set NETCORE_WEBHOOK_MIGRATION_TEST_DSN to the disposable test database")
+	}
+	config, err := pgx.ParseConfig(dsn)
+	if err != nil || config.Database != "netcore_webhook_migration_test" {
+		t.Fatal("DSN must point to the dedicated netcore_webhook_migration_test database")
+	}
+	ctx := context.Background()
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	var existing bool
+	if err := conn.QueryRow(ctx, `SELECT to_regclass('public.integration_providers') IS NOT NULL`).Scan(&existing); err != nil || existing {
+		t.Fatal("test database must not contain public.integration_providers")
+	}
+	if _, err := conn.Exec(ctx, `CREATE TABLE public.integration_providers (tenant_id uuid NOT NULL, provider text NOT NULL, is_payment_default boolean NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Exec(ctx, `DROP TABLE public.integration_providers`)
+	migration, err := os.ReadFile("0077_restore_gateway_selection_identity.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func() error { _, err := conn.Exec(ctx, string(migration)); return err }
+	if _, err := conn.Exec(ctx, `INSERT INTO public.integration_providers VALUES ('00000000-0000-0000-0000-000000000001','monnify',true),('00000000-0000-0000-0000-000000000001','squad',true)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(); err == nil || !strings.Contains(err.Error(), "multiple default payment gateways") {
+		t.Fatalf("expected duplicate rejection: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE public.integration_providers SET is_payment_default = false WHERE provider = 'squad'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(); err != nil {
+		t.Fatalf("repair: %v", err)
+	}
+	if err := apply(); err != nil {
+		t.Fatalf("repeat repair: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE public.integration_providers SET is_payment_default = true WHERE provider = 'squad'`); err == nil {
+		t.Fatal("two selected gateways accepted")
+	}
+}
