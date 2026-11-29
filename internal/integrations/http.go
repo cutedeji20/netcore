@@ -43,12 +43,10 @@ func (h *HTTP) Routes(mux *http.ServeMux, sessions *auth.HTTP) error {
 	mux.Handle("POST /api/v1/integrations/squad/disable", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disable(ProviderSquad))))
 	mux.Handle("POST /api/v1/integrations/palmpay/disable", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disable(ProviderPalmPay))))
 	mux.Handle("POST /api/v1/integrations/monnify/disable", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disable(ProviderMonnify))))
-	mux.Handle("POST /api/v1/integrations/monnify/disable", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disable(ProviderMonnify))))
 	mux.Handle("DELETE /api/v1/integrations/resend", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderResend))))
 	mux.Handle("DELETE /api/v1/integrations/paystack", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderPaystack))))
 	mux.Handle("DELETE /api/v1/integrations/squad", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderSquad))))
 	mux.Handle("DELETE /api/v1/integrations/palmpay", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderPalmPay))))
-	mux.Handle("DELETE /api/v1/integrations/monnify", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderMonnify))))
 	mux.Handle("DELETE /api/v1/integrations/monnify", sessions.RequireAuth(auth.RequirePermission("integration.write", h.disconnect(ProviderMonnify))))
 	return nil
 }

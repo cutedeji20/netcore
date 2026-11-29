@@ -47,6 +47,13 @@ func integrationPrincipalRequest(method, path string, body []byte) *http.Request
 	return request.WithContext(auth.ContextWithPrincipal(context.Background(), auth.Principal{TenantID: "tenant-a", UserID: "staff-a", Email: "admin@example.test", Permissions: map[string]struct{}{"integration.read": {}, "integration.write": {}}}))
 }
 
+func TestRoutesRegisterWithoutConflicts(t *testing.T) {
+	handler, _ := newTestIntegrationHTTP(t)
+	if err := handler.Routes(http.NewServeMux(), &auth.HTTP{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListReturnsOnlySafeIntegrationMetadata(t *testing.T) {
 	// This fails if any database envelope field reaches an authenticated browser.
 	handler, _ := newTestIntegrationHTTP(t)
