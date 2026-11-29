@@ -151,8 +151,15 @@ func (s *Service) Configure(ctx context.Context, input ConfigureInput) error {
 	if err := s.stepUp.VerifyStepUp(ctx, auth.StepUpInput{Principal: input.Principal, Password: input.Password, MFACode: input.MFACode}); err != nil {
 		return ErrStepUpFailed
 	}
-	validated := input.Provider != ProviderSquad && input.Provider != ProviderPalmPay
-	if validated {
+	validated := input.Provider != ProviderSquad && input.Provider != ProviderPalmPay && input.Provider != ProviderMonnify
+	if validated || input.Provider == ProviderMonnify {
+		// The permissive default exists for legacy test callers. Never let it
+		// silently claim Monnify credentials passed an authentication check.
+		if input.Provider == ProviderMonnify {
+			if _, permissive := s.validator.(acceptingProviderValidator); permissive {
+				return ErrCredentialInvalid
+			}
+		}
 		if err := s.validator.Validate(ctx, input); err != nil {
 			return ErrCredentialInvalid
 		}
@@ -273,6 +280,9 @@ func validProviderSettings(input ConfigureInput) bool {
 		return strings.TrimSpace(input.SenderEmail) == "" && (strings.EqualFold(strings.TrimSpace(input.SquadMode), "TEST") || strings.EqualFold(strings.TrimSpace(input.SquadMode), "LIVE"))
 	case ProviderPalmPay:
 		return strings.TrimSpace(input.SenderEmail) == "" && (strings.EqualFold(strings.TrimSpace(input.PalmPayMode), "TEST") || strings.EqualFold(strings.TrimSpace(input.PalmPayMode), "LIVE")) && validPalmPayCredential(input.Credential)
+	case ProviderMonnify:
+		credential, err := DecodeMonnifyCredential(input.Credential)
+		return err == nil && strings.TrimSpace(input.SenderEmail) == "" && credential.Mode == strings.ToUpper(strings.TrimSpace(input.PaystackMode))
 	default:
 		return false
 	}

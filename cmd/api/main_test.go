@@ -58,6 +58,37 @@ func TestConfiguredPaymentGatewayUsesDashboardProviderWhenGatewayIsDisabled(t *t
 	}
 }
 
+func TestConfiguredPaymentGatewaysRegisterMonnifyWithoutSelectingIt(t *testing.T) {
+	resolver, err := integrations.NewCredentialResolver(dashboardPaymentCredentialStore{}, integrations.NewUnavailableKeyWrapper())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Portal: config.Portal{TenantSlug: "data-hub"}, Payments: config.Payments{Gateway: "disabled"}}
+	active, gateways, webhooks, err := configuredPaymentGateways(context.Background(), cfg, dashboardPaymentAccountStore{}, resolver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active.Name() != "squad" {
+		t.Fatalf("unexpected active gateway %s", active.Name())
+	}
+	for _, name := range []string{"squad", "paystack", "palmpay", "monnify"} {
+		foundGateway, foundWebhook := false, false
+		for _, gateway := range gateways {
+			foundGateway = foundGateway || gateway.Name() == name
+		}
+		for _, gateway := range webhooks {
+			foundWebhook = foundWebhook || gateway.Name() == name
+		}
+		if !foundGateway || !foundWebhook {
+			t.Fatalf("missing gateway or webhook for %s", name)
+		}
+	}
+	cfg.Payments.Gateway = "monnify"
+	if _, _, _, err := configuredPaymentGateways(context.Background(), cfg, dashboardPaymentAccountStore{}, resolver); err == nil {
+		t.Fatal("Monnify became selectable before validation")
+	}
+}
+
 func TestHealthURL(t *testing.T) {
 	tests := []struct {
 		name string

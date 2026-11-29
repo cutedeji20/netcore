@@ -165,6 +165,51 @@ func TestConfigureSquadDoesNotRequireProviderValidation(t *testing.T) {
 	}
 }
 
+func TestConfigureMonnifyRequiresAuthenticationButRemainsUnverified(t *testing.T) {
+	credential, err := EncodeMonnifyCredential(MonnifyCredential{APIKey: "key", SecretKey: "secret", ContractCode: "contract", Mode: "TEST"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := ConfigureInput{Principal: auth.Principal{TenantID: "tenant-a", UserID: "staff-a"}, Password: "current", MFACode: "123456", Provider: ProviderMonnify, Credential: credential, PaystackMode: "TEST"}
+	for _, tc := range []struct {
+		name      string
+		validator ProviderValidator
+		wantOK    bool
+	}{
+		{"accepted authentication", rejectingProviderValidator{}, true},
+		{"rejected authentication", rejectingProviderValidator{err: errors.New("unavailable")}, false},
+		{"no real validator", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memoryIntegrationStore{}
+			stepUp := &testStepUpVerifier{}
+			var service *Service
+			var err error
+			if tc.validator == nil {
+				service, err = NewService(store, testKeyWrapper{keyID: "local-test"}, stepUp)
+			} else {
+				service, err = NewService(store, testKeyWrapper{keyID: "local-test"}, stepUp, tc.validator)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = service.Configure(context.Background(), input)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("configuration error=%v", err)
+			}
+			if stepUp.calls != 1 {
+				t.Fatalf("step-up calls=%d", stepUp.calls)
+			}
+			if tc.wantOK && (store.saved.Provider != ProviderMonnify || store.saved.LastTestSucceeded || len(store.saved.Envelope.Ciphertext) == 0) {
+				t.Fatal("saved credential was missing or marked checkout-verified")
+			}
+			if !tc.wantOK && len(store.saved.Envelope.Ciphertext) != 0 {
+				t.Fatal("rejected credential was saved")
+			}
+		})
+	}
+}
+
 func TestSelectPaymentGatewayRequiresStepUpAndChangesOnlySelector(t *testing.T) {
 	store := &memoryIntegrationStore{items: []Record{{TenantID: "tenant-a", Provider: ProviderSquad, Status: StatusActive}, {TenantID: "tenant-a", Provider: ProviderPalmPay, Status: StatusActive}}}
 	stepUp := &testStepUpVerifier{}

@@ -197,7 +197,11 @@ func configuredWebhookProcessors(ctx context.Context, cfg *config.Config, db *da
 	if err != nil {
 		return nil, err
 	}
-	gateways := []payments.Gateway{squad, paystack, palmpay}
+	monnify, err := payments.NewTenantMonnifyGateway(credentials, tenant.ID, nil)
+	if err != nil {
+		return nil, err
+	}
+	gateways := []payments.Gateway{squad, paystack, palmpay, monnify}
 	var gateway payments.Gateway
 	switch strings.ToLower(strings.TrimSpace(cfg.Payments.Gateway)) {
 	case "disabled", "squad", "":

@@ -79,6 +79,9 @@ ON CONFLICT (tenant_id, provider) DO UPDATE
        updated_by = EXCLUDED.updated_by
  WHERE integration_providers.tenant_id = $1
    AND integration_providers.provider = $2
+   AND NOT (integration_providers.provider = 'monnify'
+            AND integration_providers.is_payment_default
+            AND EXCLUDED.paystack_mode <> 'LIVE')
 RETURNING id::text`,
 			args...,
 		).Scan(&integrationID)
@@ -248,7 +251,7 @@ SELECT provider
  WHERE tenant_id = $1
    AND is_payment_default
    AND status = 'ACTIVE'
-   AND provider IN ('paystack', 'squad', 'palmpay')`, tenantID).Scan(&provider)
+   AND provider IN ('paystack', 'squad', 'palmpay', 'monnify')`, tenantID).Scan(&provider)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -282,6 +285,7 @@ UPDATE integration_providers
 UPDATE integration_providers
    SET is_payment_default = true, updated_at = $4, updated_by = $3::uuid
  WHERE tenant_id = $1 AND provider = $2 AND status = 'ACTIVE'
+   AND (provider <> 'monnify' OR paystack_mode = 'LIVE')
  RETURNING id::text`, tenantID, string(provider), actorID, at).Scan(&integrationID); err != nil {
 			return ErrInvalidSettings
 		}
@@ -290,7 +294,7 @@ UPDATE integration_providers
 }
 
 func paymentProvider(provider Provider) bool {
-	return provider == ProviderPaystack || provider == ProviderSquad || provider == ProviderPalmPay
+	return provider == ProviderPaystack || provider == ProviderSquad || provider == ProviderPalmPay || provider == ProviderMonnify
 }
 
 func writeAudit(ctx context.Context, tx pgx.Tx, tenantID, actorID, action, integrationID string, provider Provider) error {

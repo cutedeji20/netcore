@@ -12,7 +12,8 @@
     { provider: "resend", name: "Resend", fallback: "Email verification and receipts" },
     { provider: "paystack", name: "Paystack", fallback: "Checkout and payment verification" },
     { provider: "squad", name: "Squad", fallback: "Checkout and payment verification" },
-    { provider: "palmpay", name: "PalmPay", fallback: "Checkout and payment verification" }
+    { provider: "palmpay", name: "PalmPay", fallback: "Checkout and payment verification" },
+    { provider: "monnify", name: "Monnify", fallback: "Checkout and payment verification" }
   ];
 
   function labelStatus(value) {
@@ -24,7 +25,7 @@
   function toCards(items) {
     var configured = {};
     (Array.isArray(items) ? items : []).forEach(function (item) {
-      if (item && (item.provider === "resend" || item.provider === "squad" || item.provider === "paystack" || item.provider === "palmpay")) configured[item.provider] = item;
+      if (item && (item.provider === "resend" || item.provider === "squad" || item.provider === "paystack" || item.provider === "palmpay" || item.provider === "monnify")) configured[item.provider] = item;
     });
     return providers.map(function (definition) {
       var item = configured[definition.provider];

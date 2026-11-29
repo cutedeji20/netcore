@@ -93,3 +93,47 @@ func TestHTTPProviderValidatorChecksSquadTransactions(t *testing.T) {
 		t.Fatalf("Validate: %v", err)
 	}
 }
+
+func TestMonnifyAuthenticationValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, response string
+		status               int
+		wantOK               bool
+	}{
+		{"valid", "TEST", `{"requestSuccessful":true,"responseBody":{"accessToken":"token"}}`, 200, true},
+		{"provider rejected", "TEST", `{"requestSuccessful":false}`, 200, false},
+		{"missing token", "TEST", `{"requestSuccessful":true,"responseBody":{}}`, 200, false},
+		{"wrong mode", "LIVE", `{"requestSuccessful":true,"responseBody":{"accessToken":"token"}}`, 200, false},
+		{"redirect", "TEST", ``, 302, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				key, secret, ok := r.BasicAuth()
+				if r.URL.Path != "/api/v1/auth/login" || r.Method != http.MethodPost || !ok || key != "api" || secret != "secret" {
+					t.Error("incorrect authentication request")
+				}
+				if tc.status == 302 {
+					w.Header().Set("Location", "/redirected")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.response))
+			}))
+			defer server.Close()
+			client := server.Client()
+			client.Timeout = time.Second
+			validator, err := NewHTTPProviderValidator(client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			validator.monnifyTestBaseURL = server.URL
+			credential, err := EncodeMonnifyCredential(MonnifyCredential{APIKey: "api", SecretKey: "secret", ContractCode: "contract", Mode: "TEST"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = validator.Validate(context.Background(), ConfigureInput{Provider: ProviderMonnify, Credential: credential, PaystackMode: tc.mode})
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("validation error=%v", err)
+			}
+		})
+	}
+}

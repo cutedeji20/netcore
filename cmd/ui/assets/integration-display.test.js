@@ -14,7 +14,8 @@ test("shows only safe provider metadata and the selected payment gateway", () =>
     { provider: "resend", name: "Resend", status: "Active", detail: "NetCore <access@example.test>", action: "Update", paymentDefault: false },
     { provider: "paystack", name: "Paystack", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false },
     { provider: "squad", name: "Squad", status: "Active", detail: "Test mode", action: "Update", paymentDefault: true },
-    { provider: "palmpay", name: "PalmPay", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false }
+    { provider: "palmpay", name: "PalmPay", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false },
+    { provider: "monnify", name: "Monnify", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false }
   ]);
 });
 
@@ -23,6 +24,7 @@ test("shows disconnected providers as safe setup actions", () => {
     { provider: "resend", name: "Resend", status: "Disconnected", detail: "Email verification and receipts", action: "Connect", paymentDefault: false },
     { provider: "paystack", name: "Paystack", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false },
     { provider: "squad", name: "Squad", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false },
-    { provider: "palmpay", name: "PalmPay", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false }
+    { provider: "palmpay", name: "PalmPay", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false },
+    { provider: "monnify", name: "Monnify", status: "Disconnected", detail: "Checkout and payment verification", action: "Connect", paymentDefault: false }
   ]);
 });

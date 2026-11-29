@@ -22,6 +22,8 @@ type HTTPProviderValidator struct {
 	paystackBaseURL     string
 	squadBaseURL        string
 	squadSandboxBaseURL string
+	monnifyBaseURL      string
+	monnifyTestBaseURL  string
 }
 
 func NewHTTPProviderValidator(client *http.Client) (*HTTPProviderValidator, error) {
@@ -31,7 +33,7 @@ func NewHTTPProviderValidator(client *http.Client) (*HTTPProviderValidator, erro
 	if client.Timeout <= 0 {
 		return nil, errors.New("integrations: provider validation HTTP client requires a timeout")
 	}
-	return &HTTPProviderValidator{client: client, resendBaseURL: "https://api.resend.com", paystackBaseURL: "https://api.paystack.co", squadBaseURL: "https://api-d.squadco.com", squadSandboxBaseURL: "https://sandbox-api-d.squadco.com"}, nil
+	return &HTTPProviderValidator{client: client, resendBaseURL: "https://api.resend.com", paystackBaseURL: "https://api.paystack.co", squadBaseURL: "https://api-d.squadco.com", squadSandboxBaseURL: "https://sandbox-api-d.squadco.com", monnifyBaseURL: "https://api.monnify.com", monnifyTestBaseURL: "https://sandbox.monnify.com"}, nil
 }
 
 func (v *HTTPProviderValidator) Validate(ctx context.Context, input ConfigureInput) error {
@@ -45,9 +47,50 @@ func (v *HTTPProviderValidator) Validate(ctx context.Context, input ConfigureInp
 		return v.validatePaystack(ctx, input)
 	case ProviderSquad:
 		return v.validateSquad(ctx, input)
+	case ProviderMonnify:
+		return v.validateMonnifyAuthentication(ctx, input)
 	default:
 		return ErrCredentialInvalid
 	}
+}
+
+// Authentication alone does not validate the contract code or prove checkout
+// and webhook readiness; callers must not treat it as activation approval.
+func (v *HTTPProviderValidator) validateMonnifyAuthentication(ctx context.Context, input ConfigureInput) error {
+	credential, err := DecodeMonnifyCredential(input.Credential)
+	if err != nil || credential.Mode != strings.ToUpper(strings.TrimSpace(input.PaystackMode)) {
+		return ErrCredentialInvalid
+	}
+	base := v.monnifyBaseURL
+	if credential.Mode == "TEST" {
+		base = v.monnifyTestBaseURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/api/v1/auth/login", nil)
+	if err != nil {
+		return ErrCredentialInvalid
+	}
+	req.SetBasicAuth(credential.APIKey, credential.SecretKey)
+	client := *v.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return ErrCredentialInvalid
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, providerValidationResponseLimit+1))
+	if err != nil || len(body) == 0 || len(body) > providerValidationResponseLimit || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ErrCredentialInvalid
+	}
+	var payload struct {
+		Success bool `json:"requestSuccessful"`
+		Body    struct {
+			Token string `json:"accessToken"`
+		} `json:"responseBody"`
+	}
+	if json.Unmarshal(body, &payload) != nil || !payload.Success || strings.TrimSpace(payload.Body.Token) == "" {
+		return ErrCredentialInvalid
+	}
+	return nil
 }
 
 func (v *HTTPProviderValidator) validateSquad(ctx context.Context, input ConfigureInput) error {

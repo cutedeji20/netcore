@@ -1,0 +1,169 @@
+package payments
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// MonnifyGateway provides checkout and server-side transaction verification.
+type MonnifyGateway struct {
+	apiKey, secret, contract, baseURL string
+	client                            *http.Client
+}
+
+func NewMonnifyGateway(apiKey, secret, contract, mode string, client *http.Client) (*MonnifyGateway, error) {
+	if strings.TrimSpace(apiKey) == "" || strings.TrimSpace(secret) == "" || strings.TrimSpace(contract) == "" {
+		return nil, ErrGatewayUnavailable
+	}
+	base := ""
+	switch mode {
+	case "TEST":
+		base = "https://sandbox.monnify.com"
+	case "LIVE":
+		base = "https://api.monnify.com"
+	default:
+		return nil, ErrGatewayUnavailable
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	if client.Timeout <= 0 {
+		return nil, ErrGatewayUnavailable
+	}
+	// Provider redirects must not carry Basic or Bearer credentials to another
+	// origin. Callers receive a failure and may retry the request explicitly.
+	boundedClient := *client
+	boundedClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &MonnifyGateway{apiKey: apiKey, secret: secret, contract: contract, baseURL: base, client: &boundedClient}, nil
+}
+func (*MonnifyGateway) Name() string { return "monnify" }
+func (g *MonnifyGateway) Available() bool {
+	return g != nil && g.client != nil && g.apiKey != "" && g.secret != "" && g.contract != ""
+}
+func (g *MonnifyGateway) token(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.baseURL+"/api/v1/auth/login", nil)
+	if err != nil {
+		return "", err
+	}
+	req.SetBasicAuth(g.apiKey, g.secret)
+	var response struct {
+		Success bool `json:"requestSuccessful"`
+		Body    struct {
+			Token string `json:"accessToken"`
+		} `json:"responseBody"`
+	}
+	if err = g.read(req, &response); err != nil || !response.Success || response.Body.Token == "" {
+		return "", ErrGatewayUnavailable
+	}
+	return response.Body.Token, nil
+}
+func (g *MonnifyGateway) read(req *http.Request, target any) error {
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return ErrGatewayUnavailable
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ErrGatewayUnavailable
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	if err != nil || len(body) > 65536 {
+		return ErrGatewayUnavailable
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(target); err != nil {
+		return ErrGatewayUnavailable
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return ErrGatewayUnavailable
+	}
+	return nil
+}
+func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitialization) (GatewayCheckout, error) {
+	if !g.Available() || !validReference(in.Reference) || in.AmountMinor <= 0 || !strings.EqualFold(in.Currency, "NGN") || strings.TrimSpace(in.CustomerEmail) == "" || !validPaymentCallbackURL(in.CallbackURL) {
+		return GatewayCheckout{}, ErrGatewayUnavailable
+	}
+	token, err := g.token(ctx)
+	if err != nil {
+		return GatewayCheckout{}, err
+	}
+	amount := json.Number(strconv.FormatInt(in.AmountMinor/100, 10) + fmt.Sprintf(".%02d", in.AmountMinor%100))
+	body, err := json.Marshal(map[string]any{"amount": amount, "customerEmail": in.CustomerEmail, "paymentReference": in.Reference, "paymentDescription": "NetCore internet access", "currencyCode": "NGN", "contractCode": g.contract, "redirectUrl": in.CallbackURL})
+	if err != nil {
+		return GatewayCheckout{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.baseURL+"/api/v1/merchant/transactions/init-transaction", bytes.NewReader(body))
+	if err != nil {
+		return GatewayCheckout{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	var response struct {
+		Success bool `json:"requestSuccessful"`
+		Body    struct {
+			CheckoutURL      string `json:"checkoutUrl"`
+			PaymentReference string `json:"paymentReference"`
+		} `json:"responseBody"`
+	}
+	if err = g.read(req, &response); err != nil || !response.Success || !validCheckoutURL(response.Body.CheckoutURL) || response.Body.PaymentReference != in.Reference {
+		return GatewayCheckout{}, ErrGatewayUnavailable
+	}
+	return GatewayCheckout{AuthorizationURL: response.Body.CheckoutURL}, nil
+}
+func (g *MonnifyGateway) Verify(ctx context.Context, reference string) (GatewayVerification, error) {
+	if !g.Available() || !validReference(reference) {
+		return GatewayVerification{}, ErrGatewayUnavailable
+	}
+	token, err := g.token(ctx)
+	if err != nil {
+		return GatewayVerification{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.baseURL+"/api/v2/merchant/transactions/query?paymentReference="+url.QueryEscape(reference), nil)
+	if err != nil {
+		return GatewayVerification{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	var response struct {
+		Success bool `json:"requestSuccessful"`
+		Body    struct {
+			Reference string      `json:"paymentReference"`
+			Status    string      `json:"paymentStatus"`
+			Amount    json.Number `json:"amountPaid"`
+			Currency  string      `json:"currencyCode"`
+			PaidOn    string      `json:"paidOn"`
+		} `json:"responseBody"`
+	}
+	if err = g.read(req, &response); err != nil || !response.Success || response.Body.Reference != reference {
+		return GatewayVerification{}, errors.New("monnify: verification unavailable or reference mismatch")
+	}
+	result := GatewayVerification{Reference: reference, Status: StatusPending}
+	if response.Body.Status != "PAID" {
+		return result, nil
+	}
+	amount, err := monnifyAmountMinor(response.Body.Amount.String())
+	if err != nil || amount <= 0 || !strings.EqualFold(response.Body.Currency, "NGN") {
+		return GatewayVerification{}, errors.New("monnify: invalid verified amount or currency")
+	}
+	paid, err := time.Parse(time.RFC3339Nano, response.Body.PaidOn)
+	if err != nil {
+		paid, err = time.Parse("2006-01-02T15:04:05.999999999-0700", response.Body.PaidOn)
+	}
+	if err != nil {
+		return GatewayVerification{}, errors.New("monnify: invalid payment time")
+	}
+	result.Status = StatusSuccess
+	result.AmountMinor = amount
+	result.Currency = "NGN"
+	result.VerifiedAt = paid.UTC()
+	return result, nil
+}

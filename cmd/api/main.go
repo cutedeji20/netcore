@@ -641,8 +641,14 @@ func configuredPaymentGateways(ctx context.Context, cfg *config.Config, store au
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	gateways := []payments.Gateway{squad, paystack, palmpay}
-	webhooks := []payments.WebhookGateway{squad, paystack, palmpay}
+	monnify, err := payments.NewTenantMonnifyGateway(credentials, tenantID, nil)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// Register verification and authenticated callbacks without making
+	// Monnify selectable for new checkouts before its provider validation.
+	gateways := []payments.Gateway{squad, paystack, palmpay, monnify}
+	webhooks := []payments.WebhookGateway{squad, paystack, palmpay, monnify}
 	var active payments.Gateway
 	switch strings.ToLower(strings.TrimSpace(cfg.Payments.Gateway)) {
 	case "disabled", "squad", "":

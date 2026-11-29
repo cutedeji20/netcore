@@ -25,10 +25,11 @@ const (
 	ProviderPaystack Provider = "paystack"
 	ProviderSquad    Provider = "squad"
 	ProviderPalmPay  Provider = "palmpay"
+	ProviderMonnify  Provider = "monnify"
 )
 
 func (p Provider) Valid() bool {
-	return p == ProviderResend || p == ProviderPaystack || p == ProviderSquad || p == ProviderPalmPay
+	return p == ProviderResend || p == ProviderPaystack || p == ProviderSquad || p == ProviderPalmPay || p == ProviderMonnify
 }
 
 func validTenantID(tenantID string) bool {

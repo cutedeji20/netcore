@@ -11,6 +11,7 @@ import (
 
 const paystackChargeSuccess = "charge.success"
 const squadChargeSuccess = "charge_successful"
+const monnifyChargeSuccess = "SUCCESSFUL_TRANSACTION"
 
 // WebhookReceipt is the signed, minimal envelope persisted before work is
 // attempted. PayloadHash comes from the original bytes; RawJSON deliberately
@@ -128,7 +129,7 @@ func NewWebhookReceipt(event GatewayWebhook, raw []byte) (WebhookReceipt, error)
 }
 
 func isChargeSuccess(provider, eventType string) bool {
-	return (provider == paystackName && eventType == paystackChargeSuccess) || (provider == squadName && eventType == squadChargeSuccess) || (provider == palmpayName && eventType == palmpayChargeSuccess)
+	return (provider == paystackName && eventType == paystackChargeSuccess) || (provider == squadName && eventType == squadChargeSuccess) || (provider == palmpayName && eventType == palmpayChargeSuccess) || (provider == "monnify" && eventType == monnifyChargeSuccess)
 }
 
 func validWebhookProviderEvent(provider, eventType string) bool {
@@ -139,6 +140,8 @@ func validWebhookProviderEvent(provider, eventType string) bool {
 		return eventType == squadChargeSuccess
 	case palmpayName:
 		return eventType == palmpayChargeSuccess || eventType == palmpayChargeFailed || eventType == palmpayChargeClosed
+	case "monnify":
+		return eventType == monnifyChargeSuccess
 	default:
 		return false
 	}

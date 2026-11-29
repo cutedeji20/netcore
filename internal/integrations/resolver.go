@@ -79,6 +79,8 @@ func validResolvedMetadata(provider Provider, metadata CredentialMetadata) bool 
 		return metadata.SenderEmail == "" && (metadata.SquadMode == "TEST" || metadata.SquadMode == "LIVE")
 	case ProviderPalmPay:
 		return metadata.SenderEmail == "" && (metadata.PalmPayMode == "TEST" || metadata.PalmPayMode == "LIVE")
+	case ProviderMonnify:
+		return metadata.SenderEmail == "" && (metadata.PaystackMode == "TEST" || metadata.PaystackMode == "LIVE")
 	default:
 		return false
 	}
