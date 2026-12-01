@@ -33,7 +33,12 @@ func configuredVoucherKeyWrapper(cfg *config.Config) (integrations.KeyWrapper, e
 	case "disabled":
 		return integrations.NewUnavailableKeyWrapper(), nil
 	case "azure-key-vault":
-		return integrations.NewManagedIdentityKeyWrapper(cfg.VoucherCrypto.KEKID)
+		legacy, err := integrations.NewManagedIdentityKeyWrapper(cfg.VoucherCrypto.KEKID)
+		if err != nil {
+			return nil, err
+		}
+		wrapper, _, err := integrations.ConfigureLocalVoucherWrites(legacy, cfg.VoucherCrypto.KEKID)
+		return wrapper, err
 	default:
 		return nil, errors.New("voucher crypto backend is invalid")
 	}

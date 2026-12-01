@@ -270,7 +270,11 @@ func run() error {
 		if wrapperErr != nil {
 			return wrapperErr
 		}
-		voucherIssuer, err = vouchers.NewIssuer(voucherStore, voucherWrapper, cfg.VoucherCrypto.KEKID)
+		_, voucherKeyID, keyErr := integrations.ConfigureLocalVoucherWrites(voucherWrapper, cfg.VoucherCrypto.KEKID)
+		if keyErr != nil {
+			return keyErr
+		}
+		voucherIssuer, err = vouchers.NewIssuer(voucherStore, voucherWrapper, voucherKeyID)
 		if err != nil {
 			return err
 		}

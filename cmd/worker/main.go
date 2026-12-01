@@ -236,7 +236,11 @@ func configuredWebhookProcessors(ctx context.Context, cfg *config.Config, db *da
 		if err != nil {
 			return nil, err
 		}
-		issuer, err := vouchers.NewIssuer(voucherStore, voucherWrapper, cfg.VoucherCrypto.KEKID)
+		_, voucherKeyID, keyErr := integrations.ConfigureLocalVoucherWrites(voucherWrapper, cfg.VoucherCrypto.KEKID)
+		if keyErr != nil {
+			return nil, keyErr
+		}
+		issuer, err := vouchers.NewIssuer(voucherStore, voucherWrapper, voucherKeyID)
 		if err != nil {
 			return nil, err
 		}
