@@ -49,6 +49,17 @@ type PendingVoucherOrder struct {
 	AmountMinor                                 int64
 }
 
+type voucherCheckoutFailure struct {
+	stage string
+	cause error
+}
+
+func (e *voucherCheckoutFailure) Error() string { return "voucher checkout failed at " + e.stage }
+func (e *voucherCheckoutFailure) Unwrap() error { return e.cause }
+func voucherFailure(stage string, err error) error {
+	return &voucherCheckoutFailure{stage: stage, cause: err}
+}
+
 type VoucherOrderStore interface {
 	QuoteVoucherOrder(context.Context, string, string, string, int) (VoucherQuote, error)
 	PrepareVoucherOrder(context.Context, VoucherInitiation) (PendingVoucherOrder, *VoucherCheckout, error)
@@ -82,35 +93,35 @@ func (s *Service) InitiateVoucherOrder(ctx context.Context, tenantID, userID, pl
 	}
 	gateway, err := s.activeGateway(ctx, tenantID)
 	if err != nil || !gateway.Available() {
-		return VoucherCheckout{}, ErrGatewayUnavailable
+		return VoucherCheckout{}, voucherFailure("gateway_selection", ErrGatewayUnavailable)
 	}
 	if probe, ok := gateway.(GatewayProbe); ok {
 		if err := probe.Check(ctx); err != nil {
-			return VoucherCheckout{}, ErrGatewayUnavailable
+			return VoucherCheckout{}, voucherFailure("gateway_credentials", ErrGatewayUnavailable)
 		}
 	}
 	reference, err := newReference()
 	if err != nil {
-		return VoucherCheckout{}, ErrGatewayUnavailable
+		return VoucherCheckout{}, voucherFailure("reference_generation", ErrGatewayUnavailable)
 	}
 	hash := voucherInitiationHash(planID, quantity)
 	pending, replay, err := s.voucherOrders.PrepareVoucherOrder(ctx, VoucherInitiation{TenantID: tenantID, UserID: userID, PlanID: planID, Quantity: quantity, Gateway: gateway.Name(), Reference: reference, IdempotencyKey: key, RequestHash: hash[:]})
 	if err != nil {
-		return VoucherCheckout{}, err
+		return VoucherCheckout{}, voucherFailure("order_prepare", err)
 	}
 	if replay != nil {
 		return *replay, nil
 	}
 	gatewayCheckout, err := gateway.Initialize(ctx, GatewayInitialization{Reference: pending.Reference, AmountMinor: pending.AmountMinor, Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CallbackURL: s.callbackURL})
 	if err != nil {
-		return VoucherCheckout{}, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
+		return VoucherCheckout{}, voucherFailure("gateway_initialize", fmt.Errorf("%w: %v", ErrGatewayUnavailable, err))
 	}
 	checkout := VoucherCheckout{OrderID: pending.OrderID, Reference: pending.Reference, AuthorizationURL: strings.TrimSpace(gatewayCheckout.AuthorizationURL)}
 	if !validCheckoutURL(checkout.AuthorizationURL) {
-		return VoucherCheckout{}, ErrGatewayUnavailable
+		return VoucherCheckout{}, voucherFailure("checkout_url", ErrGatewayUnavailable)
 	}
 	if err := s.voucherOrders.SaveVoucherCheckout(ctx, tenantID, key, checkout); err != nil {
-		return VoucherCheckout{}, err
+		return VoucherCheckout{}, voucherFailure("checkout_save", err)
 	}
 	return checkout, nil
 }

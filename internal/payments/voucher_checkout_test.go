@@ -3,8 +3,11 @@ package payments
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/netcore-isp/netcore/internal/vouchers"
 )
@@ -14,6 +17,21 @@ type voucherOrderStoreStub struct {
 	paid         VoucherOrder
 	marks        int
 	prepareCalls int
+}
+
+func TestVoucherCheckoutDiagnosticFields(t *testing.T) {
+	err := voucherFailure("order_prepare", &pgconn.PgError{Code: "23505", Message: "private value"})
+	stage, code := voucherCheckoutLogFields(err)
+	if stage != "order_prepare" || code != "23505" {
+		t.Fatalf("fields = %s %s", stage, code)
+	}
+	stage, code = voucherCheckoutLogFields(voucherFailure("order_prepare", &pgconn.PgError{Code: "secret"}))
+	if stage != "order_prepare" || code != "" {
+		t.Fatal("invalid PostgreSQL code was exposed")
+	}
+	if strings.Contains(err.Error(), "private value") {
+		t.Fatal("failure text exposes provider or database details")
+	}
 }
 
 func (*voucherOrderStoreStub) QuoteVoucherOrder(context.Context, string, string, string, int) (VoucherQuote, error) {
