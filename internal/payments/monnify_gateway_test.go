@@ -1,8 +1,10 @@
 package payments
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,6 +54,38 @@ func TestMonnifyCheckoutAndVerification(t *testing.T) {
 	result, err := g.Verify(context.Background(), "pay-0123456789abcdef0123456789ab")
 	if err != nil || result.Status != StatusSuccess || result.AmountMinor != 1234 {
 		t.Fatalf("verification: %+v %v", result, err)
+	}
+}
+
+func TestMonnifyFailureDiagnosticsDoNotLogResponseSecrets(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"secret":"sensitive-response"}`))
+	}))
+	defer server.Close()
+	client := server.Client()
+	client.Timeout = time.Second
+	g, err := NewMonnifyGateway("api", "sensitive-key", "contract", "TEST", client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.baseURL = server.URL
+	_, err = g.Initialize(context.Background(), GatewayInitialization{Reference: "pay-0123456789abcdef0123456789ab", AmountMinor: 1234, Currency: "NGN", CustomerEmail: "private@example.test", CallbackURL: "https://example.com/portal"})
+	if err == nil {
+		t.Fatal("rejected request succeeded")
+	}
+	output := logs.String()
+	if !strings.Contains(output, `"phase":"authentication"`) || !strings.Contains(output, `"http_status":401`) {
+		t.Fatalf("missing safe status fields: %s", output)
+	}
+	for _, secret := range []string{"sensitive-response", "sensitive-key", "private@example.test"} {
+		if strings.Contains(output, secret) {
+			t.Fatal("sensitive value logged")
+		}
 	}
 }
 

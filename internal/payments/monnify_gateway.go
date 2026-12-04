@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -61,36 +62,53 @@ func (g *MonnifyGateway) token(ctx context.Context) (string, error) {
 			Token string `json:"accessToken"`
 		} `json:"responseBody"`
 	}
-	if err = g.read(req, &response); err != nil || !response.Success || response.Body.Token == "" {
+	if err = g.read(req, &response); err != nil {
+		return "", ErrGatewayUnavailable
+	}
+	if !response.Success || response.Body.Token == "" {
+		slog.Warn("monnify request failed", "phase", "authentication", "reason", "unsuccessful_or_missing_token")
 		return "", ErrGatewayUnavailable
 	}
 	return response.Body.Token, nil
 }
 func (g *MonnifyGateway) read(req *http.Request, target any) error {
+	phase := "transaction_verify"
+	switch req.URL.Path {
+	case "/api/v1/auth/login":
+		phase = "authentication"
+	case "/api/v1/merchant/transactions/init-transaction":
+		phase = "checkout_initialize"
+	}
 	resp, err := g.client.Do(req)
 	if err != nil {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "transport")
 		return ErrGatewayUnavailable
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "http_status", "http_status", resp.StatusCode)
 		return ErrGatewayUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
 	if err != nil || len(body) > 65536 {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "response_read_or_size")
 		return ErrGatewayUnavailable
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "invalid_response")
 		return ErrGatewayUnavailable
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "trailing_response")
 		return ErrGatewayUnavailable
 	}
 	return nil
 }
 func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitialization) (GatewayCheckout, error) {
 	if !g.Available() || !validReference(in.Reference) || in.AmountMinor <= 0 || !strings.EqualFold(in.Currency, "NGN") || strings.TrimSpace(in.CustomerEmail) == "" || !validPaymentCallbackURL(in.CallbackURL) {
+		slog.Warn("monnify request failed", "phase", "checkout_initialize", "reason", "invalid_checkout_input")
 		return GatewayCheckout{}, ErrGatewayUnavailable
 	}
 	token, err := g.token(ctx)
@@ -115,7 +133,15 @@ func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitializatio
 			PaymentReference string `json:"paymentReference"`
 		} `json:"responseBody"`
 	}
-	if err = g.read(req, &response); err != nil || !response.Success || !validCheckoutURL(response.Body.CheckoutURL) || response.Body.PaymentReference != in.Reference {
+	if err = g.read(req, &response); err != nil {
+		return GatewayCheckout{}, ErrGatewayUnavailable
+	}
+	if !response.Success {
+		slog.Warn("monnify request failed", "phase", "checkout_initialize", "reason", "provider_unsuccessful")
+		return GatewayCheckout{}, ErrGatewayUnavailable
+	}
+	if !validCheckoutURL(response.Body.CheckoutURL) || response.Body.PaymentReference != in.Reference {
+		slog.Warn("monnify request failed", "phase", "checkout_initialize", "reason", "invalid_checkout_response")
 		return GatewayCheckout{}, ErrGatewayUnavailable
 	}
 	return GatewayCheckout{AuthorizationURL: response.Body.CheckoutURL}, nil
