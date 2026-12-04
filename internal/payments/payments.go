@@ -273,16 +273,16 @@ func (s *Service) Initiate(ctx context.Context, tenantID, userID, planID, device
 	}
 	gateway, err := s.activeGateway(ctx, tenantID)
 	if err != nil || !gateway.Available() {
-		return Checkout{}, ErrGatewayUnavailable
+		return Checkout{}, voucherFailure("gateway_selection", ErrGatewayUnavailable)
 	}
 	if probe, ok := gateway.(GatewayProbe); ok {
 		if err := probe.Check(ctx); err != nil {
-			return Checkout{}, ErrGatewayUnavailable
+			return Checkout{}, voucherFailure("gateway_credentials", ErrGatewayUnavailable)
 		}
 	}
 	reference, err := newReference()
 	if err != nil {
-		return Checkout{}, fmt.Errorf("%w: generate provider reference", ErrGatewayUnavailable)
+		return Checkout{}, voucherFailure("reference_generation", ErrGatewayUnavailable)
 	}
 	requestHash := initiationHash(planID, deviceID)
 	pending, replay, err := s.store.PrepareInitiation(ctx, Initiation{
@@ -290,7 +290,7 @@ func (s *Service) Initiate(ctx context.Context, tenantID, userID, planID, device
 		Reference: reference, IdempotencyKey: idempotencyKey, RequestHash: requestHash,
 	})
 	if err != nil {
-		return Checkout{}, err
+		return Checkout{}, voucherFailure("payment_prepare", err)
 	}
 	if replay != nil {
 		return *replay, nil
@@ -301,14 +301,14 @@ func (s *Service) Initiate(ctx context.Context, tenantID, userID, planID, device
 		Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CallbackURL: s.callbackURL,
 	})
 	if err != nil {
-		return Checkout{}, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
+		return Checkout{}, voucherFailure("gateway_initialize", fmt.Errorf("%w: %v", ErrGatewayUnavailable, err))
 	}
 	checkout := Checkout{Reference: pending.Reference, AuthorizationURL: strings.TrimSpace(gatewayCheckout.AuthorizationURL)}
 	if !validCheckoutURL(checkout.AuthorizationURL) {
-		return Checkout{}, ErrGatewayUnavailable
+		return Checkout{}, voucherFailure("checkout_url", ErrGatewayUnavailable)
 	}
 	if err := s.store.SaveCheckout(ctx, tenantID, idempotencyKey, checkout); err != nil {
-		return Checkout{}, err
+		return Checkout{}, voucherFailure("checkout_save", err)
 	}
 	return checkout, nil
 }

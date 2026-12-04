@@ -94,8 +94,12 @@ func (h *HTTP) initiate(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrIdempotencyConflict):
 		security.WriteError(w, r, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "This payment retry does not match the original request.")
 	case errors.Is(err, ErrGatewayUnavailable):
+		stage, code := voucherCheckoutLogFields(err)
+		slog.Error("plan checkout failed", "request_id", logger.RequestID(r.Context()), "failure_stage", stage, "postgres_code", code)
 		security.WriteError(w, r, http.StatusServiceUnavailable, "PAYMENTS_UNAVAILABLE", "Payments are temporarily unavailable. Please try again shortly.")
 	case err != nil:
+		stage, code := voucherCheckoutLogFields(err)
+		slog.Error("plan checkout failed", "request_id", logger.RequestID(r.Context()), "failure_stage", stage, "postgres_code", code)
 		security.WriteError(w, r, http.StatusServiceUnavailable, "PAYMENTS_UNAVAILABLE", "Payments are temporarily unavailable. Please try again shortly.")
 	default:
 		writeJSON(w, http.StatusCreated, checkout)

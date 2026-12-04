@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,6 +125,20 @@ func TestInitiateFreezesServerPaymentAndReturnsOnlyCheckout(t *testing.T) {
 	}
 	if store.saveCalls != 1 {
 		t.Fatalf("checkout was not persisted for idempotent replay: save calls=%d", store.saveCalls)
+	}
+}
+
+func TestPlanCheckoutReportsSafeFailureStage(t *testing.T) {
+	store := &memoryPaymentStore{err: errors.New("private database details")}
+	gateway := &memoryGateway{available: true}
+	s := newPaymentService(t, store, gateway)
+	_, err := s.Initiate(context.Background(), paymentTestTenant, paymentTestUser, paymentTestPlan, paymentTestDevice, "payment-retry-key-0001")
+	stage, code := voucherCheckoutLogFields(err)
+	if stage != "payment_prepare" || code != "" {
+		t.Fatalf("stage=%q code=%q", stage, code)
+	}
+	if strings.Contains(err.Error(), "private database details") {
+		t.Fatal("failure text exposed database details")
 	}
 }
 
