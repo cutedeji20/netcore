@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,47 @@ import (
 	"testing"
 	"time"
 )
+
+type failingMonnifyBody struct{}
+
+func (failingMonnifyBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (failingMonnifyBody) Close() error             { return nil }
+
+type monnifyTestTransport func(*http.Request) (*http.Response, error)
+
+func (f monnifyTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMonnifyResponseFailureClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     io.ReadCloser
+		expected string
+	}{
+		{"read error", failingMonnifyBody{}, `"reason":"response_read","error_class":"unexpected_eof"`},
+		{"oversized", io.NopCloser(strings.NewReader(strings.Repeat("x", 65537))), `"reason":"response_too_large"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+			defer slog.SetDefault(previous)
+			client := &http.Client{Timeout: time.Second, Transport: monnifyTestTransport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Body: tc.body, Header: make(http.Header)}, nil
+			})}
+			g, err := NewMonnifyGateway("key", "secret", "contract", "TEST", client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, _ := http.NewRequest(http.MethodPost, "https://example.test/api/v1/merchant/transactions/init-transaction", nil)
+			if err := g.read(req, &struct{}{}); err == nil {
+				t.Fatal("expected failure")
+			}
+			if !strings.Contains(logs.String(), tc.expected) {
+				t.Fatalf("unexpected diagnostic: %s", logs.String())
+			}
+		})
+	}
+}
 
 func TestMonnifyCheckoutAndVerification(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

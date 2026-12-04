@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -90,8 +91,24 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 		return ErrGatewayUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
-	if err != nil || len(body) > 65536 {
-		slog.Warn("monnify request failed", "phase", phase, "reason", "response_read_or_size")
+	if err != nil {
+		class := "other"
+		var netErr net.Error
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			class = "deadline"
+		case errors.Is(err, context.Canceled):
+			class = "canceled"
+		case errors.Is(err, io.ErrUnexpectedEOF):
+			class = "unexpected_eof"
+		case errors.As(err, &netErr) && netErr.Timeout():
+			class = "timeout"
+		}
+		slog.Warn("monnify request failed", "phase", phase, "reason", "response_read", "error_class", class, "bytes_read", len(body))
+		return ErrGatewayUnavailable
+	}
+	if len(body) > 65536 {
+		slog.Warn("monnify request failed", "phase", phase, "reason", "response_too_large", "bytes_read", len(body))
 		return ErrGatewayUnavailable
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
