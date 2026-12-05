@@ -44,7 +44,7 @@ func TestMonnifyResponseFailureClassification(t *testing.T) {
 		expected string
 	}{
 		{"read error", failingMonnifyBody{}, `"reason":"response_read","error_class":"unexpected_eof"`},
-		{"oversized", io.NopCloser(strings.NewReader(strings.Repeat("x", 65537))), `"reason":"response_too_large"`},
+		{"oversized", io.NopCloser(strings.NewReader(strings.Repeat("x", monnifyResponseLimit+1))), `"reason":"response_too_large"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
@@ -153,7 +153,7 @@ func TestMonnifyRejectsInvalidProviderResponses(t *testing.T) {
 		{"missing reference", `{"requestSuccessful":true,"responseBody":{"checkoutUrl":"https://checkout.example/abc"}}`},
 		{"wrong reference", `{"requestSuccessful":true,"responseBody":{"checkoutUrl":"https://checkout.example/abc","paymentReference":"other"}}`},
 		{"trailing JSON", `{"requestSuccessful":true,"responseBody":{"checkoutUrl":"https://checkout.example/abc","paymentReference":"pay-0123456789abcdef0123456789ab"}} {}`},
-		{"oversized", `{"requestSuccessful":true,"responseBody":{"checkoutUrl":"https://checkout.example/abc","paymentReference":"pay-0123456789abcdef0123456789ab"}}` + strings.Repeat(" ", 65537)},
+		{"oversized", `{"requestSuccessful":true,"responseBody":{"checkoutUrl":"https://checkout.example/abc","paymentReference":"pay-0123456789abcdef0123456789ab"}}` + strings.Repeat(" ", monnifyResponseLimit+1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

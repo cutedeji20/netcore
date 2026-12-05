@@ -22,6 +22,8 @@ type MonnifyGateway struct {
 	client                            *http.Client
 }
 
+const monnifyResponseLimit = 1024 * 1024
+
 func NewMonnifyGateway(apiKey, secret, contract, mode string, client *http.Client) (*MonnifyGateway, error) {
 	if strings.TrimSpace(apiKey) == "" || strings.TrimSpace(secret) == "" || strings.TrimSpace(contract) == "" {
 		return nil, ErrGatewayUnavailable
@@ -87,15 +89,15 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 65537))
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, monnifyResponseLimit+1))
 		class := "unclassified"
-		if readErr == nil && len(body) <= 65536 {
+		if readErr == nil && len(body) <= monnifyResponseLimit {
 			class = monnifyRejectionClass(body)
 		}
 		slog.Warn("monnify request failed", "phase", phase, "reason", "http_status", "http_status", resp.StatusCode, "rejection_class", class)
 		return ErrGatewayUnavailable
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, monnifyResponseLimit+1))
 	if err != nil {
 		class := "other"
 		var netErr net.Error
@@ -112,7 +114,7 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 		slog.Warn("monnify request failed", "phase", phase, "reason", "response_read", "error_class", class, "bytes_read", len(body))
 		return ErrGatewayUnavailable
 	}
-	if len(body) > 65536 {
+	if len(body) > monnifyResponseLimit {
 		slog.Warn("monnify request failed", "phase", phase, "reason", "response_too_large", "bytes_read", len(body), "content_type", monnifyContentType(resp.Header.Get("Content-Type")), "body_prefix", monnifyBodyPrefix(body))
 		return ErrGatewayUnavailable
 	}
