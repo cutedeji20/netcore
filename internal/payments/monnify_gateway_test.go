@@ -20,6 +20,21 @@ func (failingMonnifyBody) Close() error             { return nil }
 
 type monnifyTestTransport func(*http.Request) (*http.Response, error)
 
+func TestMonnifyDiagnosticClasses(t *testing.T) {
+	if monnifyContentType("text/html; charset=utf-8") != "html" || monnifyContentType("sensitive@example.test") != "other_or_missing" {
+		t.Fatal("content type classification")
+	}
+	if monnifyBodyPrefix([]byte("  <html>secret")) != "markup_like" || monnifyBodyPrefix([]byte("  {\"secret\":1")) != "json_like" {
+		t.Fatal("body classification")
+	}
+	if monnifyRejectionClass([]byte(`{"responseMessage":"Payment reference already exists"}`)) != "possible_duplicate_reference" {
+		t.Fatal("duplicate classification")
+	}
+	if monnifyRejectionClass([]byte(`{"responseMessage":"private@example.test"}`)) != "unclassified" {
+		t.Fatal("unrecognized rejection")
+	}
+}
+
 func (f monnifyTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestMonnifyResponseFailureClassification(t *testing.T) {

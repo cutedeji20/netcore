@@ -87,7 +87,12 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		slog.Warn("monnify request failed", "phase", phase, "reason", "http_status", "http_status", resp.StatusCode)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 65537))
+		class := "unclassified"
+		if readErr == nil && len(body) <= 65536 {
+			class = monnifyRejectionClass(body)
+		}
+		slog.Warn("monnify request failed", "phase", phase, "reason", "http_status", "http_status", resp.StatusCode, "rejection_class", class)
 		return ErrGatewayUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
@@ -108,7 +113,7 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 		return ErrGatewayUnavailable
 	}
 	if len(body) > 65536 {
-		slog.Warn("monnify request failed", "phase", phase, "reason", "response_too_large", "bytes_read", len(body))
+		slog.Warn("monnify request failed", "phase", phase, "reason", "response_too_large", "bytes_read", len(body), "content_type", monnifyContentType(resp.Header.Get("Content-Type")), "body_prefix", monnifyBodyPrefix(body))
 		return ErrGatewayUnavailable
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
@@ -122,6 +127,47 @@ func (g *MonnifyGateway) read(req *http.Request, target any) error {
 		return ErrGatewayUnavailable
 	}
 	return nil
+}
+
+// Log only fixed classifications; provider responses can contain secrets and PII.
+func monnifyContentType(value string) string {
+	value = strings.ToLower(strings.TrimSpace(strings.SplitN(value, ";", 2)[0]))
+	switch value {
+	case "application/json":
+		return "json"
+	case "text/html":
+		return "html"
+	default:
+		return "other_or_missing"
+	}
+}
+
+func monnifyBodyPrefix(body []byte) string {
+	value := bytes.TrimSpace(body)
+	if len(value) == 0 {
+		return "empty"
+	}
+	if value[0] == '{' || value[0] == '[' {
+		return "json_like"
+	}
+	if value[0] == '<' {
+		return "markup_like"
+	}
+	return "other"
+}
+
+func monnifyRejectionClass(body []byte) string {
+	var payload struct {
+		Message string `json:"responseMessage"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return "unclassified"
+	}
+	message := strings.ToLower(payload.Message)
+	if strings.Contains(message, "reference") && (strings.Contains(message, "duplicate") || strings.Contains(message, "already exist") || strings.Contains(message, "already been")) {
+		return "possible_duplicate_reference"
+	}
+	return "unclassified"
 }
 func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitialization) (GatewayCheckout, error) {
 	if !g.Available() || !validReference(in.Reference) || in.AmountMinor <= 0 || !strings.EqualFold(in.Currency, "NGN") || strings.TrimSpace(in.CustomerEmail) == "" || !validPaymentCallbackURL(in.CallbackURL) {
