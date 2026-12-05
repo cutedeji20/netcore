@@ -60,6 +60,7 @@ type GatewayInitialization struct {
 	AmountMinor   int64
 	Currency      string
 	CustomerEmail string
+	CustomerName  string
 	CallbackURL   string
 }
 
@@ -124,6 +125,14 @@ type PendingPayment struct {
 	BankChargeMinor             int64
 	Currency                    string
 	CustomerEmail               string
+}
+
+func paymentCustomerName(email string) string {
+	name := strings.TrimSpace(strings.SplitN(email, "@", 2)[0])
+	if name == "" {
+		return "NetCore customer"
+	}
+	return name
 }
 
 // Checkout is safe to return to a browser. It contains no gateway secret,
@@ -298,7 +307,7 @@ func (s *Service) Initiate(ctx context.Context, tenantID, userID, planID, device
 
 	gatewayCheckout, err := gateway.Initialize(ctx, GatewayInitialization{
 		Reference: pending.Reference, AmountMinor: pending.AmountMinor,
-		Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CallbackURL: s.callbackURL,
+		Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CustomerName: paymentCustomerName(pending.CustomerEmail), CallbackURL: s.callbackURL,
 	})
 	if err != nil {
 		return Checkout{}, voucherFailure("gateway_initialize", fmt.Errorf("%w: %v", ErrGatewayUnavailable, err))

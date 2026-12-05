@@ -172,7 +172,10 @@ func monnifyRejectionClass(body []byte) string {
 	return "unclassified"
 }
 func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitialization) (GatewayCheckout, error) {
-	if !g.Available() || !validReference(in.Reference) || in.AmountMinor <= 0 || !strings.EqualFold(in.Currency, "NGN") || strings.TrimSpace(in.CustomerEmail) == "" || !validPaymentCallbackURL(in.CallbackURL) {
+	if strings.TrimSpace(in.CustomerName) == "" {
+		in.CustomerName = paymentCustomerName(in.CustomerEmail)
+	}
+	if !g.Available() || !validReference(in.Reference) || in.AmountMinor <= 0 || !strings.EqualFold(in.Currency, "NGN") || strings.TrimSpace(in.CustomerEmail) == "" || !validPaymentCustomerName(in.CustomerName) || !validPaymentCallbackURL(in.CallbackURL) {
 		slog.Warn("monnify request failed", "phase", "checkout_initialize", "reason", "invalid_checkout_input")
 		return GatewayCheckout{}, ErrGatewayUnavailable
 	}
@@ -181,7 +184,7 @@ func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitializatio
 		return GatewayCheckout{}, err
 	}
 	amount := json.Number(strconv.FormatInt(in.AmountMinor/100, 10) + fmt.Sprintf(".%02d", in.AmountMinor%100))
-	body, err := json.Marshal(map[string]any{"amount": amount, "customerEmail": in.CustomerEmail, "paymentReference": in.Reference, "paymentDescription": "NetCore internet access", "currencyCode": "NGN", "contractCode": g.contract, "redirectUrl": in.CallbackURL})
+	body, err := json.Marshal(map[string]any{"amount": amount, "customerEmail": in.CustomerEmail, "customerName": in.CustomerName, "paymentReference": in.Reference, "paymentDescription": "NetCore internet access", "currencyCode": "NGN", "contractCode": g.contract, "redirectUrl": in.CallbackURL})
 	if err != nil {
 		return GatewayCheckout{}, err
 	}
@@ -210,6 +213,10 @@ func (g *MonnifyGateway) Initialize(ctx context.Context, in GatewayInitializatio
 		return GatewayCheckout{}, ErrGatewayUnavailable
 	}
 	return GatewayCheckout{AuthorizationURL: response.Body.CheckoutURL}, nil
+}
+
+func validPaymentCustomerName(value string) bool {
+	return len([]rune(strings.TrimSpace(value))) >= 1 && len([]rune(strings.TrimSpace(value))) <= 160
 }
 func (g *MonnifyGateway) Verify(ctx context.Context, reference string) (GatewayVerification, error) {
 	if !g.Available() || !validReference(reference) {

@@ -112,7 +112,7 @@ func (s *Service) InitiateVoucherOrder(ctx context.Context, tenantID, userID, pl
 	if replay != nil {
 		return *replay, nil
 	}
-	gatewayCheckout, err := gateway.Initialize(ctx, GatewayInitialization{Reference: pending.Reference, AmountMinor: pending.AmountMinor, Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CallbackURL: s.callbackURL})
+	gatewayCheckout, err := gateway.Initialize(ctx, GatewayInitialization{Reference: pending.Reference, AmountMinor: pending.AmountMinor, Currency: pending.Currency, CustomerEmail: pending.CustomerEmail, CustomerName: paymentCustomerName(pending.CustomerEmail), CallbackURL: s.callbackURL})
 	if err != nil {
 		return VoucherCheckout{}, voucherFailure("gateway_initialize", fmt.Errorf("%w: %v", ErrGatewayUnavailable, err))
 	}
