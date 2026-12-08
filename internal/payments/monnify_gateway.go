@@ -22,7 +22,9 @@ type MonnifyGateway struct {
 	client                            *http.Client
 }
 
-const monnifyResponseLimit = 1024 * 1024
+// Keep provider responses bounded while allowing investigation of the unusually
+// large JSON returned by the live checkout endpoint.
+const monnifyResponseLimit = 8 * 1024 * 1024
 
 func NewMonnifyGateway(apiKey, secret, contract, mode string, client *http.Client) (*MonnifyGateway, error) {
 	if strings.TrimSpace(apiKey) == "" || strings.TrimSpace(secret) == "" || strings.TrimSpace(contract) == "" {
