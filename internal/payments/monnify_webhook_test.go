@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,6 +42,23 @@ func TestMonnifyWebhookRejectsMissingAndTamperedSignatures(t *testing.T) {
 	}
 	if _, err := gateway.ParseWebhook(append(raw, []byte(`{}`)...)); err == nil {
 		t.Fatal("multiple JSON documents accepted")
+	}
+}
+
+func TestMonnifyWebhookParsesSingleJSONStringWrapper(t *testing.T) {
+	resolver := &monnifyResolverStub{mode: "TEST"}
+	gateway, err := NewTenantMonnifyGateway(resolver, "tenant-a", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := `{"eventData":{"transactionReference":"MNFY|75|20261212111208|325281","paymentReference":"pay-e9eed4e9062e1dd91cd38e340b73"},"eventType":"SUCCESSFUL_TRANSACTION"}`
+	raw, err := json.Marshal(inner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := gateway.ParseWebhook(raw)
+	if err != nil || event.Reference != "pay-e9eed4e9062e1dd91cd38e340b73" {
+		t.Fatalf("event=%+v err=%v", event, err)
 	}
 }
 

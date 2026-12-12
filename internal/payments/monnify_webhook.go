@@ -48,7 +48,17 @@ func (*TenantMonnifyGateway) ParseWebhook(raw []byte) (GatewayWebhook, error) {
 			TransactionReference string `json:"transactionReference"`
 		} `json:"eventData"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
+	// Some relays deliver the webhook as a JSON string containing the original
+	// JSON document. Normalize exactly one wrapper after signature validation.
+	normalized := bytes.TrimSpace(raw)
+	if len(normalized) > 0 && normalized[0] == '"' {
+		var wrapped string
+		if err := json.Unmarshal(normalized, &wrapped); err != nil || len(wrapped) == 0 || len(wrapped) > 65536 {
+			return GatewayWebhook{}, ErrWebhookInvalid
+		}
+		normalized = []byte(wrapped)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(normalized))
 	if err := decoder.Decode(&payload); err != nil {
 		return GatewayWebhook{}, ErrWebhookInvalid
 	}
