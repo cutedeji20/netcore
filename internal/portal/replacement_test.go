@@ -62,6 +62,26 @@ func TestReplacementRequiresCurrentPasswordBeforePendingRequest(t *testing.T) {
 	}
 }
 
+func TestReplacementCanonicalizesPrivateMacFormatsBeforePersistence(t *testing.T) {
+	formats := []string{"aa-bb-cc-dd-ee-ff", "aabb.ccdd.eeff", "AABBCCDDEEFF"}
+	for _, input := range formats {
+		t.Run(input, func(t *testing.T) {
+			store := &replacementTestStore{}
+			service, err := NewReplacementService(store, replacementPasswordVerifier{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			principal := auth.Principal{TenantID: portalTestTenantID, UserID: portalTestUserID, Email: "customer@example.com"}
+			if err := service.Begin(context.Background(), principal, "current password", "33333333-3333-4333-8333-333333333333", input, "10.10.0.1"); err != nil {
+				t.Fatal(err)
+			}
+			if store.candidate.TargetMAC != "aabbccddeeff" {
+				t.Fatalf("target MAC persisted as %q, want canonical form", store.candidate.TargetMAC)
+			}
+		})
+	}
+}
+
 func TestReplacementRejectsInvalidConnectionContext(t *testing.T) {
 	store := &replacementTestStore{}
 	service, err := NewReplacementService(store, replacementPasswordVerifier{})
