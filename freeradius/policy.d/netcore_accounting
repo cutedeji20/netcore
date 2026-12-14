@@ -13,15 +13,11 @@ netcore_accounting {
 		Tmp-String-1 := "%{netcore_sql:SELECT CASE WHEN radius_accounting_ingest('%{NAS-IP-Address}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{Class}', COALESCE(NULLIF(NULLIF('%{integer:&Event-Timestamp}', ''), '0')::bigint, %l), COALESCE(NULLIF('%{integer:&Acct-Session-Time}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Gigawords}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Gigawords}', '')::bigint, 0), '%{Framed-IP-Address}', '%{Calling-Station-Id}', '%{Acct-Terminate-Cause}') THEN 'ok' ELSE 'reject' END}"
 	}
 
-	# A completed ingest reports `ok`. A valid but rejected packet (such as an
-	# unknown/disabled NAS or malformed Class) reports `reject` and is discarded
-	# by the detail listener. An empty expansion is a PostgreSQL/module failure:
-	# return fail so the detail listener keeps the packet and retries later.
-	if (&control:Tmp-String-1 == "ok") {
-		ok
-	} elsif (&control:Tmp-String-1 == "reject") {
-		reject
-	} else {
+	# Both `ok` and `reject` are terminal SQL outcomes. Advance the durable
+	# detail queue for either; retry only when the SQL module returns empty.
+	if (&control:Tmp-String-1 == "") {
 		fail
+	} else {
+		ok
 	}
 }

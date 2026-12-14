@@ -56,6 +56,9 @@ func TestPortalDeploymentTemplatesPreserveHandoffBoundaries(t *testing.T) {
 	if strings.Contains(accounting, "#}") {
 		t.Fatal("RADIUS accounting policy must not use attribute-count syntax as an integer conversion")
 	}
+	if !strings.Contains(accounting, `if (&control:Tmp-String-1 == "")`) || !strings.Contains(accounting, "} else {\n\t\tok") || strings.Contains(accounting, "\n\t\treject\n") {
+		t.Fatal("RADIUS accounting policy must advance terminal SQL outcomes and retry only empty results")
+	}
 
 	server := read("freeradius", "sites-enabled", "netcore-hotspot")
 	if !strings.Contains(server, "acct_unique") || !strings.Contains(server, "netcore_accounting") {
