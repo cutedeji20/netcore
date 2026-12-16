@@ -34,6 +34,25 @@ BEGIN
         ALTER TABLE users
             ADD CONSTRAINT users_tenant_id_id_key UNIQUE (tenant_id, id);
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'tenants'::regclass
+          AND contype IN ('p', 'u')
+          AND pg_get_constraintdef(oid) IN ('PRIMARY KEY (id)', 'UNIQUE (id)')
+    ) THEN
+        ALTER TABLE tenants
+            ADD CONSTRAINT tenants_id_key UNIQUE (id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'sessions'::regclass
+          AND conname = 'sessions_tenant_id_id_key'
+    ) THEN
+        ALTER TABLE sessions
+            ADD CONSTRAINT sessions_tenant_id_id_key UNIQUE (tenant_id, id);
+    END IF;
 END
 $$;
 
