@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/netcore-isp/netcore/internal/auth"
@@ -126,6 +127,7 @@ func (h *HTTP) deauth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		slog.Error("device de-authentication failed", "device_id", r.PathValue("id"), "error", err)
 		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICE_DEAUTH_UNAVAILABLE", "The device could not be de-authenticated.")
 		return
 	}
