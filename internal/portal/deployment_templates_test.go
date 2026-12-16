@@ -138,4 +138,9 @@ func TestPortalDeploymentTemplatesPreserveHandoffBoundaries(t *testing.T) {
 			t.Fatalf("RADIUS accounting policy missing %s: %q", name, want)
 		}
 	}
+
+	deauthCloseReason := read("db", "migrations", "0082_device_deauth_close_reason.up.sql")
+	if !strings.Contains(deauthCloseReason, "'DEVICE_DEAUTH'") {
+		t.Fatalf("device de-authentication close reason is not allowed: %q", deauthCloseReason)
+	}
 }
