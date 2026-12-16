@@ -785,24 +785,30 @@
       }
       customerAuthenticated = true;
       setCustomerGreeting(login.body && login.body.display_name);
-      var destination = postLoginNavigation ? postLoginNavigation.destinationAfterSignIn({
-        hasConnection: !!connection,
-        hasReturningPayment: !!returningPaymentReference,
-        hasSelectedPlan: !!selectedPlanID,
-        accountRequested: accountRequested
-      }) : (returningPaymentReference ? "payment" : (selectedPlanID ? "checkout" : (accountRequested || !connection ? "account" : "handoff")));
-      if (destination === "payment") {
-        return confirmReturnedPayment();
-      }
-      if (destination === "checkout") {
-        showView("plans");
-        return loadCheckoutDevices();
-      }
-      if (destination === "account") {
-        showView("account");
-        return loadCustomerAccount();
-      }
-      return finishHandoff();
+      // Capture and bind the live hotspot device at login time, not only when
+      // the customer later opens checkout. This is what makes an active plan
+      // discoverable for auto-login and gives administrators a LOGIN_SEEN
+      // telemetry event even when the customer only opens the account view.
+      return captureCurrentDevice().catch(function () { return null; }).then(function () {
+        var destination = postLoginNavigation ? postLoginNavigation.destinationAfterSignIn({
+          hasConnection: !!connection,
+          hasReturningPayment: !!returningPaymentReference,
+          hasSelectedPlan: !!selectedPlanID,
+          accountRequested: accountRequested
+        }) : (returningPaymentReference ? "payment" : (selectedPlanID ? "checkout" : (accountRequested || !connection ? "account" : "handoff")));
+        if (destination === "payment") {
+          return confirmReturnedPayment();
+        }
+        if (destination === "checkout") {
+          showView("plans");
+          return loadCheckoutDevices();
+        }
+        if (destination === "account") {
+          showView("account");
+          return loadCustomerAccount();
+        }
+        return finishHandoff();
+      });
     }).catch(function (error) {
       loginStatus.textContent = error && error.message ? error.message : "We could not continue right now. Please try again shortly.";
     }).finally(function () {
@@ -941,6 +947,32 @@
   function normalizeMAC(value) {
     var normalized = String(value || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
     return normalized.length === 12 ? normalized : "";
+  }
+
+  function captureCurrentDevice() {
+    var currentMAC = connection ? normalizeMAC(connection.client_mac) : "";
+    if (!customerAuthenticated || !currentMAC) return Promise.resolve(null);
+    return window.fetch(endpoint("/api/v1/portal/devices"), {
+      credentials: "include",
+      headers: { "Accept": "application/json" }
+    }).then(function (response) {
+      return responseBody(response).then(function (body) {
+        if (!response.ok) throw new Error(humanError(body, "We could not load your devices."));
+        return Array.isArray(body.data) ? body.data : [];
+      });
+    }).then(function (devices) {
+      var current = devices.find(function (device) { return String(device.normalized_mac || "") === currentMAC; });
+      if (current) return current;
+      return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: "" }).then(function (result) {
+        if (!result.response.ok || !result.body.data) throw new Error(humanError(result.body, "We could not register this Wi-Fi device."));
+        return result.body.data;
+      });
+    }).then(function (device) {
+      return postJSON("/api/v1/portal/devices/" + encodeURIComponent(device.id) + "/bind", {}).then(function (result) {
+        if (!result.response.ok) throw new Error(humanError(result.body, "We could not bind this device session."));
+        return device;
+      });
+    });
   }
 
   function loadCheckoutDevices() {
