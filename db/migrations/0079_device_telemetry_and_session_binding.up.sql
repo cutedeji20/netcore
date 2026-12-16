@@ -2,9 +2,9 @@
 BEGIN;
 
 -- These tenant/id keys are required by the composite foreign keys below.  The
--- devices key was present in the original subscription-device migration, but
--- production can legitimately have that migration's constraint absent after
--- a rollback or schema restore.  Make both prerequisites idempotent here so
+-- devices and users keys were present in earlier migrations, but production
+-- can legitimately have those constraints absent after a rollback or schema
+-- restore. Make all prerequisites idempotent here so
 -- this migration can repair that drift before adding the new tables.
 DO $$
 BEGIN
@@ -24,6 +24,15 @@ BEGIN
     ) THEN
         ALTER TABLE devices
             ADD CONSTRAINT devices_tenant_id_id_key UNIQUE (tenant_id, id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'users'::regclass
+          AND conname = 'users_tenant_id_id_key'
+    ) THEN
+        ALTER TABLE users
+            ADD CONSTRAINT users_tenant_id_id_key UNIQUE (tenant_id, id);
     END IF;
 END
 $$;
