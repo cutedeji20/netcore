@@ -36,6 +36,7 @@ type User struct {
 	ID            string
 	TenantID      string
 	Email         string
+	DisplayName   string
 	PasswordHash  string
 	Status        string
 	RequiresMFA   bool
@@ -51,6 +52,7 @@ type Principal struct {
 	TenantID         string
 	UserID           string
 	Email            string
+	DisplayName      string
 	Permissions      map[string]struct{}
 }
 

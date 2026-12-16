@@ -1,6 +1,7 @@
 const pages = {
   overview: { title: "Good afternoon, Amara", kicker: "Tuesday, 12 August · Lagos Hub", description: "Here is the clearest view of today’s customers, revenue and network operations.", action: "Create customer" },
   customers: { title: "Customers", kicker: "Customer workspace", description: "Find, support and manage each subscriber across their account and connection history.", action: "Create customer", cols: ["Customer", "Plan", "Connection", "Balance", "Status"], rows: [["CN|Chika Nwosu|CUS-10482 · +234 803 111 4280", "Home Pro 50", "Online · 3h 14m", "₦0", "Active|green"], ["BL|BrightWorks Ltd.|CUS-10476 · Enterprise account", "Business 100", "Online · 6 devices", "₦0", "Active|green"], ["AS|Amina Sule|CUS-10470 · +234 802 310 9012", "Home 20", "Offline · 1d", "₦12,500", "Due soon|amber"], ["DE|Duro Ejike|CUS-10465 · +234 806 880 3919", "Home Pro 50", "Online · 28m", "₦0", "Active|green"]], side: [["Active customers", "2,846"], ["New this month", "126"], ["Needs review", "12"], ["Support queue", "8"]] },
+  devices: { title: "Devices", kicker: "Device access", description: "Review registered devices, recent sightings and immediately de-authenticate a device when access must stop.", action: "", cols: ["Device", "Customer", "Last IP", "Last seen", "Status", "Action"], rows: [], side: [["Registered devices", "—"], ["Recently seen", "—"], ["Blocked devices", "—"], ["De-authenticated today", "—"]] },
   subscriptions: { title: "Subscriptions", kicker: "Service management", description: "Track active access, upcoming renewals and accounts that need attention.", action: "New subscription", cols: ["Subscriber", "Plan", "Renews", "Service", "Action"], rows: [["AS|Amina Sule|SUB-88092", "Home 20", "Tomorrow", "Payment pending|amber", "Send reminder"], ["CW|Cedar Works|SUB-88080", "Business 100", "14 Aug", "Active|green", "View"], ["GC|Glenwood Court|SUB-88068", "Estate 200", "15 Aug", "Review|amber", "View"]], side: [["Active", "2,692"], ["Renewing this week", "184"], ["On hold", "27"], ["Average lifetime", "8.4 mo"]] },
   plans: { title: "Plans & pricing", kicker: "Catalog", description: "Create the internet products your teams can sell and your network can enforce.", action: "Create plan", cols: ["Plan", "Speed", "Price", "Subscribers"], rows: [["20|Home 20|30 days · 500 GB", "20 / 10 Mbps", "₦12,500", "1,184"], ["50|Home Pro 50|30 days · 1 TB", "50 / 25 Mbps", "₦21,000", "986"], ["100|Business 100|30 days · unlimited", "100 / 50 Mbps", "₦85,000", "198"], ["200|Estate 200|30 days · unlimited", "200 / 100 Mbps", "₦180,000", "44"]], side: [["Published plans", "4"], ["Most selected", "Home 20"], ["Highest growth", "Pro 50"], ["Draft changes", "2"]] },
   network: { title: "Network & AAA", kicker: "Operations center", description: "Keep routers, RADIUS and access points within a single, calm operating view.", action: "Add network device", cols: ["Location", "Router", "AAA", "Latency", "Status"], rows: [["VI|Victoria Island POP|10.10.1.0/24", "RB5009-VI-01", "Responding", "9 ms", "Healthy|green"], ["YA|Yaba POP|10.10.2.0/24", "CCR2004-YB-01", "Responding", "86 ms", "Review|amber"], ["LE|Lekki Phase 1|10.10.3.0/24", "RB5009-LK-01", "Responding", "13 ms", "Healthy|green"]], side: [["Access requests today", "12,842"], ["Successful authentication", "99.6%"], ["Accounting updates", "71,280"], ["Unknown NAS", "0"]] },
@@ -13,7 +14,7 @@ const pages = {
   settings: { title: "Workspace settings", kicker: "Configuration", description: "Set up your organisation, payment rules and integrations before switching to live operations.", action: "Save changes", cols: ["Setup item", "State", "Owner", "Last updated"], rows: [["Organisation profile", "Complete|green", "Amara Okafor", "Today"], ["Payment provider", "Not connected|amber", "Billing", "Never"], ["Secret store", "Needs adapter|amber", "Platform", "Today"], ["Network devices", "18 registered|green", "Operations", "38 sec ago"]], side: [["Workspace", "Lagos Hub"], ["Timezone", "Africa/Lagos"], ["Currency", "NGN"], ["API mode", "Preview data"]] },
 };
 
-const icons = { overview:"⌂", customers:"◉", subscriptions:"↗", plans:"◇", network:"⌁", sessions:"◌", billing:"₦", vouchers:"▣", team:"♙", security:"⟡", automations:"⇄", settings:"⚙" };
+const icons = { overview:"⌂", customers:"◉", devices:"▣", subscriptions:"↗", plans:"◇", network:"⌁", sessions:"◌", billing:"₦", vouchers:"▣", team:"♙", security:"⟡", automations:"⇄", settings:"⚙" };
 const content = document.querySelector("#page-content");
 const navItems = [...document.querySelectorAll("[data-page]")];
 const sidebar = document.querySelector("#sidebar");
@@ -30,11 +31,11 @@ const liveAdapterPaths = [
   "/live-overview.js",
   "/live-list-config.js",
   "/live-list-controls.js",
-  "/live-customers.js", "/live-subscriptions.js", "/live-plans.js", "/live-sessions.js",
+  "/live-customers.js", "/live-devices.js", "/live-subscriptions.js", "/live-plans.js", "/live-sessions.js",
   "/live-billing.js", "/billing-settings.js", "/live-billing-settings.js", "/live-network.js", "/live-vouchers.js", "/live-team.js",
   "/live-security.js", "/live-automations.js", "/live-workspace.js", "/live-payment-readiness.js", "/integration-display.js", "/live-integrations.js", "/session-expiry.js"
 ];
-const assetVersion = "20260922-1";
+const assetVersion = "20261216-1";
 const hasLiveConfig = adminConfig.mode === "live" && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(String(adminConfig.tenant || ""));
 let adminState = { authorised: false, adaptersLoaded: false, identity: null };
 let cancelSessionExpiry = () => {};

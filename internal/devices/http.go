@@ -23,11 +23,119 @@ func (h *HTTP) Routes(mux *http.ServeMux, sessions *auth.HTTP) error {
 		return errors.New("devices: mux and session authentication are required")
 	}
 	mux.Handle("GET /api/v1/portal/devices", sessions.RequireAuth(http.HandlerFunc(h.list)))
+	mux.Handle("POST /api/v1/portal/devices/{id}/bind", sessions.RequireAuth(sessions.RequireAllowedOrigin(http.HandlerFunc(h.bind))))
 	mux.Handle("POST /api/v1/portal/devices", sessions.RequireAuth(sessions.RequireAllowedOrigin(http.HandlerFunc(h.register))))
 	mux.Handle("POST /api/v1/customers/{id}/devices", sessions.RequireAuth(sessions.RequireAllowedOrigin(auth.RequirePermission("customer.write", http.HandlerFunc(h.registerForCustomer)))))
 	mux.Handle("POST /api/v1/customers/{id}/pos-devices", sessions.RequireAuth(sessions.RequireAllowedOrigin(auth.RequirePermission("customer.pos_device.write", http.HandlerFunc(h.registerPOSForCustomer)))))
 	mux.Handle("GET /api/v1/customers/{id}/devices", sessions.RequireAuth(auth.RequirePermission("customer.read", http.HandlerFunc(h.listForCustomer))))
+	mux.Handle("GET /api/v1/devices", sessions.RequireAuth(auth.RequirePermission("customer.read", http.HandlerFunc(h.listAdmin))))
+	mux.Handle("GET /api/v1/devices/{id}/telemetry", sessions.RequireAuth(auth.RequirePermission("customer.read", http.HandlerFunc(h.telemetry))))
+	mux.Handle("POST /api/v1/devices/{id}/deauth", sessions.RequireAuth(sessions.RequireAllowedOrigin(auth.RequirePermission("customer.write", http.HandlerFunc(h.deauth)))))
+	mux.Handle("POST /api/v1/devices/{id}/reactivate", sessions.RequireAuth(sessions.RequireAllowedOrigin(auth.RequirePermission("customer.write", http.HandlerFunc(h.reactivate)))))
 	return nil
+}
+
+func (h *HTTP) reactivate(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	d := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
+	d.DisallowUnknownFields()
+	if d.Decode(&input) != nil || input.Reason == "" {
+		security.WriteError(w, r, http.StatusBadRequest, "INVALID_REACTIVATION", "A reactivation reason is required.")
+		return
+	}
+	if err := h.service.Reactivate(r.Context(), p.TenantID, p.UserID, r.PathValue("id"), input.Reason); err != nil {
+		if errors.Is(err, ErrInvalidRegistration) {
+			security.WriteError(w, r, http.StatusBadRequest, "INVALID_REACTIVATION", "The device cannot be reactivated.")
+			return
+		}
+		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICE_REACTIVATION_UNAVAILABLE", "The device could not be reactivated.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *HTTP) bind(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.BindSessionToDevice(r.Context(), p.TenantID, p.SessionID, r.PathValue("id")); err != nil {
+		if errors.Is(err, ErrInvalidRegistration) {
+			security.WriteError(w, r, http.StatusForbidden, "DEVICE_BINDING_DENIED", "This device is not available to the current account.")
+			return
+		}
+		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICE_BINDING_UNAVAILABLE", "The device session could not be bound.")
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
+}
+
+func (h *HTTP) telemetry(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	events, err := h.service.ListTelemetry(r.Context(), p.TenantID, r.PathValue("id"))
+	if err != nil {
+		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICE_TELEMETRY_UNAVAILABLE", "Device telemetry is temporarily unavailable.")
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Data []TelemetryEvent `json:"data"`
+	}{events})
+}
+
+func (h *HTTP) listAdmin(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	values, err := h.service.ListAdmin(r.Context(), p.TenantID, r.URL.Query().Get("q"))
+	if err != nil {
+		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICES_UNAVAILABLE", "Devices are temporarily unavailable.")
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Data []AdminDevice `json:"data"`
+	}{values})
+}
+
+func (h *HTTP) deauth(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	d := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
+	d.DisallowUnknownFields()
+	if d.Decode(&input) != nil || input.Reason == "" {
+		security.WriteError(w, r, http.StatusBadRequest, "INVALID_DEAUTH", "A de-authentication reason is required.")
+		return
+	}
+	closed, err := h.service.Deauthenticate(r.Context(), p.TenantID, p.UserID, r.PathValue("id"), input.Reason)
+	if errors.Is(err, ErrInvalidRegistration) {
+		security.WriteError(w, r, http.StatusBadRequest, "INVALID_DEAUTH", "A de-authentication reason is invalid.")
+		return
+	}
+	if err != nil {
+		security.WriteError(w, r, http.StatusServiceUnavailable, "DEVICE_DEAUTH_UNAVAILABLE", "The device could not be de-authenticated.")
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Data struct {
+			SessionsClosed int64 `json:"sessions_closed"`
+		} `json:"data"`
+	}{Data: struct {
+		SessionsClosed int64 `json:"sessions_closed"`
+	}{closed}})
 }
 func (h *HTTP) listForCustomer(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.principal(w, r)

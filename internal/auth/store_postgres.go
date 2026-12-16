@@ -77,6 +77,7 @@ SELECT u.id::text,
        COALESCE(u.email::text, ''),
        u.password_hash,
        u.status,
+       COALESCE(NULLIF(trim(concat_ws(' ', c.first_name, c.last_name)), ''), u.email::text, '') AS display_name,
        u.email_verified_at IS NOT NULL,
        EXISTS (
            SELECT 1
@@ -92,10 +93,11 @@ SELECT u.id::text,
               AND p.name = 'auth.mfa_required'
        )
   FROM users AS u
+  LEFT JOIN customers AS c ON c.user_id = u.id AND c.tenant_id = u.tenant_id AND c.status = 'ACTIVE'
  WHERE u.tenant_id = $1
    AND (u.email = $2 OR u.phone = $2)
  LIMIT 1`, tenantID, identifier).Scan(
-			&user.ID, &user.TenantID, &user.Email, &user.PasswordHash, &user.Status, &user.EmailVerified, &user.RequiresMFA,
+			&user.ID, &user.TenantID, &user.Email, &user.PasswordHash, &user.Status, &user.DisplayName, &user.EmailVerified, &user.RequiresMFA,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -137,9 +139,11 @@ SELECT s.id::text,
        s.expires_at,
        s.tenant_id::text,
        u.id::text,
-       COALESCE(u.email::text, '')
+       COALESCE(u.email::text, ''),
+       COALESCE(NULLIF(trim(concat_ws(' ', c.first_name, c.last_name)), ''), u.email::text, '')
   FROM auth_sessions s
   JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
+  LEFT JOIN customers c ON c.user_id = u.id AND c.tenant_id = u.tenant_id AND c.status = 'ACTIVE'
  WHERE s.tenant_id = $1
    AND s.token_hash = $2
    AND s.invalidated_at IS NULL
@@ -151,6 +155,7 @@ SELECT s.id::text,
 			&principal.TenantID,
 			&principal.UserID,
 			&principal.Email,
+			&principal.DisplayName,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

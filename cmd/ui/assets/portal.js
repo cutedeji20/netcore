@@ -86,6 +86,13 @@
   var customerAuthenticated = false;
   var checkoutPending = false;
   var accountRequested = false;
+  var customerGreeting = document.querySelector("#portal-customer-greeting");
+
+  function setCustomerGreeting(name) {
+    if (!customerGreeting) return;
+    var value = String(name || "").trim();
+    customerGreeting.textContent = value ? "Hi, " + value : "Secure sign-in";
+  }
 
   function showView(name) {
     Object.keys(views).forEach(function (key) {
@@ -777,6 +784,7 @@
         throw new Error(humanError(login.body, "We could not sign you in. Please try again."));
       }
       customerAuthenticated = true;
+      setCustomerGreeting(login.body && login.body.display_name);
       var destination = postLoginNavigation ? postLoginNavigation.destinationAfterSignIn({
         hasConnection: !!connection,
         hasReturningPayment: !!returningPaymentReference,
@@ -949,6 +957,7 @@
     }).then(function (result) {
       if (result.response.status === 401) {
         customerAuthenticated = false;
+        setCustomerGreeting("");
         showView("login");
         loginStatus.textContent = "Sign in to choose the device for this plan.";
         return [];
@@ -959,11 +968,20 @@
       devices = checkoutStorage && checkoutStorage.activeDevices ? checkoutStorage.activeDevices(devices) : [];
       var currentMAC = connection ? normalizeMAC(connection.client_mac) : "";
       var current = devices.find(function (device) { return String(device.normalized_mac || "") === currentMAC; });
-      if (current || !currentMAC) return devices;
+      if (current) {
+        return postJSON("/api/v1/portal/devices/" + encodeURIComponent(current.id) + "/bind", {}).then(function (result) {
+          if (!result.response.ok) throw new Error(humanError(result.body, "We could not bind this device session."));
+          return devices;
+        });
+      }
+      if (!currentMAC) return devices;
       return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: "" }).then(function (result) {
         if (!result.response.ok || !result.body.data) throw new Error(humanError(result.body, "We could not register this Wi-Fi device."));
         devices.push(result.body.data);
-        return devices;
+        return postJSON("/api/v1/portal/devices/" + encodeURIComponent(result.body.data.id) + "/bind", {}).then(function (binding) {
+          if (!binding.response.ok) throw new Error(humanError(binding.body, "We could not bind this device session."));
+          return devices;
+        });
       });
     }).then(function (devices) {
       if (!devices.length) throw new Error("Register a device before continuing to payment.");

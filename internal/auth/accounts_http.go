@@ -77,7 +77,7 @@ func (h *AccountHTTP) portalLogin(w http.ResponseWriter, r *http.Request) {
 		h.writeRateLimitError(w, r, err)
 		return
 	}
-	session, _, err := h.loginService.Login(r.Context(), LoginInput{
+	session, principal, err := h.loginService.Login(r.Context(), LoginInput{
 		TenantSlug: h.tenantSlug,
 		Identifier: input.Identifier,
 		Password:   input.Password,
@@ -93,7 +93,7 @@ func (h *AccountHTTP) portalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.setSessionCookie(w, session)
-	writeJSON(w, http.StatusOK, accountLoginResponse{ExpiresAt: session.ExpiresAt})
+	writeJSON(w, http.StatusOK, accountLoginResponse{ExpiresAt: session.ExpiresAt, DisplayName: principal.DisplayName})
 }
 
 func (h *AccountHTTP) register(w http.ResponseWriter, r *http.Request) {
@@ -327,5 +327,6 @@ type accountCodeResponse struct {
 }
 
 type accountLoginResponse struct {
-	ExpiresAt time.Time `json:"expires_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	DisplayName string    `json:"display_name,omitempty"`
 }

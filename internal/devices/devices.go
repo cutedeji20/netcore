@@ -3,6 +3,7 @@ package devices
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -24,6 +25,50 @@ type Device struct {
 	DeviceType    string    `json:"device_type,omitempty"`
 	Status        string    `json:"status"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
+type AdminDevice struct {
+	Device
+	CustomerID     string     `json:"customer_id"`
+	CustomerNumber string     `json:"customer_number"`
+	CustomerName   string     `json:"customer_name,omitempty"`
+	LastIP         string     `json:"last_ip,omitempty"`
+	LastSeenAt     *time.Time `json:"last_seen_at,omitempty"`
+}
+
+type TelemetryEvent struct {
+	ID             string          `json:"id"`
+	EventType      string          `json:"event_type"`
+	Source         string          `json:"source"`
+	OccurredAt     time.Time       `json:"occurred_at"`
+	IPAddress      string          `json:"ip_address,omitempty"`
+	UserAgent      string          `json:"user_agent,omitempty"`
+	DeviceMetadata json.RawMessage `json:"device_metadata"`
+	ActorType      string          `json:"actor_type,omitempty"`
+	ActorID        string          `json:"actor_id,omitempty"`
+}
+
+type AdminStore interface {
+	ListAdmin(context.Context, string, string) ([]AdminDevice, error)
+	ListTelemetry(context.Context, string, string) ([]TelemetryEvent, error)
+	Deauthenticate(context.Context, string, string, string, string) (int64, error)
+	Reactivate(context.Context, string, string, string, string) error
+}
+
+func (s *Service) Reactivate(ctx context.Context, tenantID, actorID, deviceID, reason string) error {
+	admin, ok := s.store.(AdminStore)
+	if !ok || s == nil || !validUUID(tenantID) || !validUUID(actorID) || !validUUID(deviceID) {
+		return ErrUnavailable
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 || strings.IndexFunc(reason, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return ErrInvalidRegistration
+	}
+	return admin.Reactivate(ctx, tenantID, actorID, deviceID, reason)
+}
+
+type SessionBinder interface {
+	BindSessionToDevice(context.Context, string, string, string) (bool, error)
 }
 
 func NewRegistration(mac, label string) (Registration, error) {
@@ -98,6 +143,48 @@ func (s *Service) List(ctx context.Context, tenantID, userID string) ([]Device, 
 		return nil, ErrUnavailable
 	}
 	return s.store.List(ctx, tenantID, userID)
+}
+
+func (s *Service) ListAdmin(ctx context.Context, tenantID, query string) ([]AdminDevice, error) {
+	admin, ok := s.store.(AdminStore)
+	if !ok || s == nil || !validUUID(tenantID) {
+		return nil, ErrUnavailable
+	}
+	return admin.ListAdmin(ctx, tenantID, strings.TrimSpace(query))
+}
+
+func (s *Service) Deauthenticate(ctx context.Context, tenantID, actorID, deviceID, reason string) (int64, error) {
+	admin, ok := s.store.(AdminStore)
+	if !ok || s == nil || !validUUID(tenantID) || !validUUID(actorID) || !validUUID(deviceID) {
+		return 0, ErrUnavailable
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 || strings.IndexFunc(reason, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return 0, ErrInvalidRegistration
+	}
+	return admin.Deauthenticate(ctx, tenantID, actorID, deviceID, reason)
+}
+func (s *Service) ListTelemetry(ctx context.Context, tenantID, deviceID string) ([]TelemetryEvent, error) {
+	admin, ok := s.store.(AdminStore)
+	if !ok || s == nil || !validUUID(tenantID) || !validUUID(deviceID) {
+		return nil, ErrUnavailable
+	}
+	return admin.ListTelemetry(ctx, tenantID, deviceID)
+}
+
+func (s *Service) BindSessionToDevice(ctx context.Context, tenantID, sessionID, deviceID string) error {
+	binder, ok := s.store.(SessionBinder)
+	if !ok || s == nil || !validUUID(tenantID) || !validUUID(sessionID) || !validUUID(deviceID) {
+		return ErrUnavailable
+	}
+	bound, err := binder.BindSessionToDevice(ctx, tenantID, sessionID, deviceID)
+	if err != nil {
+		return err
+	}
+	if !bound {
+		return ErrInvalidRegistration
+	}
+	return nil
 }
 func (s *Service) Register(ctx context.Context, tenantID, userID, mac, label string) (Device, error) {
 	if s == nil || s.store == nil || !validUUID(tenantID) || !validUUID(userID) {

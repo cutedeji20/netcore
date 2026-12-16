@@ -117,4 +117,15 @@ func TestPortalDeploymentTemplatesPreserveHandoffBoundaries(t *testing.T) {
 			t.Fatalf("automatic reconnect migration missing %s: %q", name, want)
 		}
 	}
+
+	telemetry := read("db", "migrations", "0080_radius_device_telemetry.up.sql")
+	for name, want := range map[string]string{
+		"trusted RADIUS event": "'AUTH_ACCEPTED', 'RADIUS'",
+		"RADIUS source marker": "last_seen_source = 'RADIUS'",
+		"NAS metadata":         "'nas_address', p_nas::text",
+	} {
+		if !strings.Contains(telemetry, want) {
+			t.Fatalf("device telemetry authorization migration missing %s", name)
+		}
+	}
 }

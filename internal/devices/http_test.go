@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/netcore-isp/netcore/internal/auth"
 )
@@ -19,6 +20,10 @@ type memoryStore struct {
 	registered       Registration
 	values           []Device
 	err              error
+	telemetry        []TelemetryEvent
+	telemetryDevice  string
+	boundSession     string
+	boundDevice      string
 }
 
 func (s *memoryStore) List(_ context.Context, tenantID, userID string) ([]Device, error) {
@@ -42,6 +47,65 @@ func (s *memoryStore) RegisterForCustomer(_ context.Context, tenantID, actorID, 
 func (s *memoryStore) ListForCustomer(_ context.Context, tenantID, customerID string) ([]Device, error) {
 	s.tenantID, s.userID = tenantID, customerID
 	return s.values, s.err
+}
+func (s *memoryStore) ListAdmin(_ context.Context, tenantID, query string) ([]AdminDevice, error) {
+	s.tenantID, s.userID = tenantID, query
+	return nil, s.err
+}
+func (s *memoryStore) ListTelemetry(_ context.Context, tenantID, deviceID string) ([]TelemetryEvent, error) {
+	s.tenantID, s.telemetryDevice = tenantID, deviceID
+	return s.telemetry, s.err
+}
+func (s *memoryStore) Deauthenticate(context.Context, string, string, string, string) (int64, error) {
+	return 0, s.err
+}
+func (s *memoryStore) Reactivate(context.Context, string, string, string, string) error { return s.err }
+func (s *memoryStore) BindSessionToDevice(_ context.Context, tenantID, sessionID, deviceID string) (bool, error) {
+	s.tenantID, s.boundSession, s.boundDevice = tenantID, sessionID, deviceID
+	return s.err == nil, s.err
+}
+
+func TestDeviceHTTPTelemetryIsTenantAndDeviceScoped(t *testing.T) {
+	store := &memoryStore{telemetry: []TelemetryEvent{{ID: "event", EventType: "AUTH_ACCEPTED", Source: "RADIUS", OccurredAt: time.Unix(10, 0).UTC()}}}
+	service, err := NewService(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHTTP(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/devices/44444444-4444-4444-8444-444444444444/telemetry", nil)
+	request.SetPathValue("id", "44444444-4444-4444-8444-444444444444")
+	request = request.WithContext(auth.ContextWithPrincipal(request.Context(), auth.Principal{TenantID: testTenant, UserID: testUser}))
+	response := httptest.NewRecorder()
+	h.telemetry(response, request)
+	if response.Code != http.StatusOK || store.tenantID != testTenant || store.telemetryDevice != "44444444-4444-4444-8444-444444444444" {
+		t.Fatalf("status=%d tenant=%q device=%q", response.Code, store.tenantID, store.telemetryDevice)
+	}
+	if !strings.Contains(response.Body.String(), `"event_type":"AUTH_ACCEPTED"`) || strings.Contains(response.Body.String(), `"ID"`) {
+		t.Fatalf("unsafe telemetry JSON projection: %s", response.Body.String())
+	}
+}
+
+func TestDeviceHTTPBindsOnlyTheAuthenticatedSession(t *testing.T) {
+	store := &memoryStore{}
+	service, err := NewService(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHTTP(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/portal/devices/44444444-4444-4444-8444-444444444444/bind", nil)
+	request.SetPathValue("id", "44444444-4444-4444-8444-444444444444")
+	request = request.WithContext(auth.ContextWithPrincipal(request.Context(), auth.Principal{TenantID: testTenant, UserID: testUser, SessionID: "55555555-5555-4555-8555-555555555555"}))
+	response := httptest.NewRecorder()
+	h.bind(response, request)
+	if response.Code != http.StatusNoContent || store.boundSession != "55555555-5555-4555-8555-555555555555" || store.boundDevice != "44444444-4444-4444-8444-444444444444" {
+		t.Fatalf("status=%d tenant=%q session=%q device=%q", response.Code, store.tenantID, store.boundSession, store.boundDevice)
+	}
 }
 
 func TestDeviceHTTPRegistersOnlyForAuthenticatedCustomer(t *testing.T) {

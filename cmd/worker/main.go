@@ -23,7 +23,9 @@ import (
 	"github.com/netcore-isp/netcore/internal/logger"
 	"github.com/netcore-isp/netcore/internal/notify"
 	"github.com/netcore-isp/netcore/internal/payments"
+	"github.com/netcore-isp/netcore/internal/radiuscoa"
 	"github.com/netcore-isp/netcore/internal/routertelemetry"
+	"github.com/netcore-isp/netcore/internal/secrets"
 	"github.com/netcore-isp/netcore/internal/subscriptions"
 	"github.com/netcore-isp/netcore/internal/vouchers"
 )
@@ -79,6 +81,10 @@ func run() error {
 			return fmt.Errorf("configure router telemetry: %w", err)
 		}
 	}
+	coaProcessor, err := configuredCoAProcessor(cfg, postgres, tenant.ID)
+	if err != nil {
+		return err
+	}
 
 	webhookProcessors, err := configuredWebhookProcessors(startupCtx, cfg, postgres)
 	if err != nil {
@@ -104,7 +110,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log.Info("worker started", slog.Bool("webhooks_enabled", len(webhookProcessors) > 0), slog.Bool("receipts_enabled", receiptProcessor != nil), slog.Bool("expiry_enforcement_enabled", true), slog.Bool("voucher_activation_enabled", true), slog.Bool("router_telemetry_enabled", telemetry != nil))
+	log.Info("worker started", slog.Bool("webhooks_enabled", len(webhookProcessors) > 0), slog.Bool("receipts_enabled", receiptProcessor != nil), slog.Bool("expiry_enforcement_enabled", true), slog.Bool("voucher_activation_enabled", true), slog.Bool("router_telemetry_enabled", telemetry != nil), slog.Bool("device_disconnect_enabled", coaProcessor != nil))
 	ticker := time.NewTicker(cfg.Payments.WebhookPollInterval)
 	defer ticker.Stop()
 	nextExpiry := time.Time{}
@@ -134,6 +140,13 @@ func run() error {
 			}
 			nextExpiry = time.Now().Add(time.Minute)
 		}
+		if coaProcessor != nil {
+			coaCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			if _, err := coaProcessor.ProcessOne(coaCtx); err != nil {
+				log.Error("device disconnect processing failed", slog.String("error", err.Error()))
+			}
+			cancel()
+		}
 		for _, webhookProcessor := range webhookProcessors {
 			webhookWorked, err := webhookProcessor.ProcessOne(ctx)
 			if err != nil {
@@ -160,6 +173,24 @@ func run() error {
 		case <-ticker.C:
 		}
 	}
+}
+
+func configuredCoAProcessor(cfg *config.Config, db *database.Pool, tenantID string) (*radiuscoa.Processor, error) {
+	if cfg == nil || db == nil || tenantID == "" {
+		return nil, fmt.Errorf("device disconnect configuration is required")
+	}
+	if strings.TrimSpace(cfg.Secrets.Ref) == "" || strings.ToLower(strings.TrimSpace(cfg.Secrets.Backend)) != "sops" {
+		return nil, nil
+	}
+	secretStore, err := secrets.NewSOPSFileStore(cfg.Secrets.Ref)
+	if err != nil {
+		return nil, fmt.Errorf("configure device disconnect secrets: %w", err)
+	}
+	queue, err := radiuscoa.NewPostgresQueueStore(db, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return &radiuscoa.Processor{Store: queue, Secrets: secretStore, Client: radiuscoa.Client{Network: "udp", Timeout: 5 * time.Second}, Retry: time.Minute}, nil
 }
 
 func configuredWebhookProcessors(ctx context.Context, cfg *config.Config, db *database.Pool) ([]*payments.WebhookProcessor, error) {
