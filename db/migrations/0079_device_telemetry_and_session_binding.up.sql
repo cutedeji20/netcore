@@ -1,8 +1,32 @@
 -- Device telemetry foundation and device-bound browser sessions.
 BEGIN;
 
-ALTER TABLE customers
-    ADD CONSTRAINT customers_tenant_id_id_key UNIQUE (tenant_id, id);
+-- These tenant/id keys are required by the composite foreign keys below.  The
+-- devices key was present in the original subscription-device migration, but
+-- production can legitimately have that migration's constraint absent after
+-- a rollback or schema restore.  Make both prerequisites idempotent here so
+-- this migration can repair that drift before adding the new tables.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'customers'::regclass
+          AND conname = 'customers_tenant_id_id_key'
+    ) THEN
+        ALTER TABLE customers
+            ADD CONSTRAINT customers_tenant_id_id_key UNIQUE (tenant_id, id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'devices'::regclass
+          AND conname = 'devices_tenant_id_id_key'
+    ) THEN
+        ALTER TABLE devices
+            ADD CONSTRAINT devices_tenant_id_id_key UNIQUE (tenant_id, id);
+    END IF;
+END
+$$;
 
 ALTER TABLE auth_sessions
     ADD COLUMN device_id uuid,
