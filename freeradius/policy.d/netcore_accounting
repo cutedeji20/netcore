@@ -10,7 +10,10 @@ netcore_accounting {
 	# time; a NAS that omits it gets FreeRADIUS's receive time instead.  Counters
 	# default to zero only where RADIUS permits the attribute to be absent.
 	update control {
-		Tmp-String-1 := "%{netcore_sql:SELECT CASE WHEN radius_accounting_ingest('%{NAS-IP-Address}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{Class}', COALESCE(NULLIF(NULLIF('%{integer:&Event-Timestamp}', ''), '0')::bigint, %l), COALESCE(NULLIF('%{integer:&Acct-Session-Time}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Gigawords}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Gigawords}', '')::bigint, 0), '%{Framed-IP-Address}', '%{Calling-Station-Id}', '%{Acct-Terminate-Cause}') THEN 'ok' ELSE 'reject' END}"
+		# RouterOS/FreeRADIUS serializes the Class octets as 0x-prefixed hex.
+		# Decode that representation before the database function validates the
+		# opaque netcore:<subscription> correlation value.
+		Tmp-String-1 := "%{netcore_sql:SELECT CASE WHEN radius_accounting_ingest('%{NAS-IP-Address}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', CASE WHEN left('%{Class}', 2) = '0x' THEN convert_from(decode(substr('%{Class}', 3), 'hex'), 'UTF8') ELSE '%{Class}' END, COALESCE(NULLIF(NULLIF('%{integer:&Event-Timestamp}', ''), '0')::bigint, %l), COALESCE(NULLIF('%{integer:&Acct-Session-Time}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Input-Gigawords}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Octets}', '')::bigint, 0), COALESCE(NULLIF('%{integer:&Acct-Output-Gigawords}', '')::bigint, 0), '%{Framed-IP-Address}', '%{Calling-Station-Id}', '%{Acct-Terminate-Cause}') THEN 'ok' ELSE 'reject' END}"
 	}
 
 	# Both `ok` and `reject` are terminal SQL outcomes. Advance the durable

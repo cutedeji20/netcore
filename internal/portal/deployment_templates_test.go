@@ -128,4 +128,14 @@ func TestPortalDeploymentTemplatesPreserveHandoffBoundaries(t *testing.T) {
 			t.Fatalf("device telemetry authorization migration missing %s", name)
 		}
 	}
+
+	accountingPolicy := read("freeradius", "policy.d", "netcore_accounting")
+	for name, want := range map[string]string{
+		"hex Class decode": "convert_from(decode(substr('%{Class}', 3), 'hex'), 'UTF8')",
+		"plain Class compatibility": "ELSE '%{Class}' END",
+	} {
+		if !strings.Contains(accountingPolicy, want) {
+			t.Fatalf("RADIUS accounting policy missing %s: %q", name, want)
+		}
+	}
 }
