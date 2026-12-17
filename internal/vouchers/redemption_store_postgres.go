@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (s *PostgresStore) RedeemForDevice(ctx context.Context, tenantID string, digest [32]byte, mac, nasAddress string) (result Redemption, err error) {
+func (s *PostgresStore) RedeemForDevice(ctx context.Context, tenantID string, digest [32]byte, mac, nasAddress, deviceName, deviceType string) (result Redemption, err error) {
 	if s == nil || !validUUID(tenantID) || len(mac) != 12 || nasAddress == "" {
 		return Redemption{}, ErrRedeemDenied
 	}
@@ -52,8 +52,11 @@ func (s *PostgresStore) RedeemForDevice(ctx context.Context, tenantID string, di
 			if err := tx.QueryRow(ctx, `INSERT INTO customers(tenant_id,customer_number,status,is_guest) VALUES($1::uuid,'GST-'||replace(gen_random_uuid()::text,'-',''),'ACTIVE',true) RETURNING id::text`, tenantID).Scan(&customerID); err != nil {
 				return fmt.Errorf("voucher redemption: create guest customer: %w", err)
 			}
-			if err := tx.QueryRow(ctx, `INSERT INTO devices(tenant_id,customer_id,mac_address,normalized_mac,status) VALUES($1::uuid,$2::uuid,$3,$3,'ACTIVE') RETURNING id::text`, tenantID, customerID, mac).Scan(&deviceID); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO devices(tenant_id,customer_id,mac_address,normalized_mac,hostname,device_type,status) VALUES($1::uuid,$2::uuid,$3,$3,NULLIF($4,''),NULLIF($5,''),'ACTIVE') RETURNING id::text`, tenantID, customerID, mac, deviceName, deviceType).Scan(&deviceID); err != nil {
 				return fmt.Errorf("voucher redemption: create device: %w", err)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO device_telemetry_events (tenant_id,device_id,customer_id,event_type,source,occurred_at,device_metadata,actor_type) VALUES ($1::uuid,$2::uuid,$3::uuid,'REGISTERED','PORTAL',now(),jsonb_build_object('capture','voucher_handoff','device_name',NULLIF($4,''),'device_type',NULLIF($5,'')),'SYSTEM')`, tenantID, deviceID, customerID, deviceName, deviceType); err != nil {
+				return fmt.Errorf("voucher redemption: device telemetry: %w", err)
 			}
 		}
 		if err := createBearerVoucherEntitlement(ctx, tx, tenantID, voucherID, planID, customerID, deviceID, &result); err != nil {

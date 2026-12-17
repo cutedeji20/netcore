@@ -23,14 +23,14 @@
     var body = table.querySelector("tbody"); body.replaceChildren();
     devices.forEach(function (device) {
       var row = document.createElement("tr"), name = document.createElement("td");
-      name.textContent = (device.label || "Device") + " · " + mac(device.normalized_mac); row.appendChild(name);
+      name.textContent = (device.label || device.device_type || "Device") + " · " + mac(device.normalized_mac); row.appendChild(name);
       cell(row, device.customer_name || device.customer_number);
       cell(row, device.last_ip);
       cell(row, device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("en-NG") : "Never");
       var status = document.createElement("td"), tag = document.createElement("span"); tag.className = "tag " + (device.status === "ACTIVE" ? "green" : "amber"); tag.textContent = text(device.status); status.appendChild(tag); row.appendChild(status);
       var action = document.createElement("td");
       var telemetry = document.createElement("button"); telemetry.type = "button"; telemetry.className = "button customer-row-action"; telemetry.textContent = "Telemetry";
-      telemetry.onclick = function () { telemetry.disabled = true; fetch(apiBase + "/api/v1/devices/" + encodeURIComponent(device.id) + "/telemetry", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }).then(function (response) { if (!response.ok) throw new Error("Telemetry could not be loaded."); return response.json(); }).then(function (body) { var events = body && body.data || []; window.alert(events.length ? events.slice(0, 20).map(function (event) { return new Date(event.occurred_at).toLocaleString("en-NG") + " · " + event.event_type + " · " + event.source; }).join("\n") : "No telemetry events recorded."); }).catch(function (error) { window.alert(error.message); }).finally(function () { telemetry.disabled = false; }); };
+      telemetry.onclick = function () { telemetry.disabled = true; fetch(apiBase + "/api/v1/devices/" + encodeURIComponent(device.id) + "/telemetry", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }).then(function (response) { if (!response.ok) throw new Error("Telemetry could not be loaded."); return response.json(); }).then(function (body) { var events = body && body.data || []; window.alert(events.length ? events.slice(0, 20).map(function (event) { var meta = event.device_metadata && typeof event.device_metadata === "object" ? " · " + (event.device_metadata.device_name || event.device_metadata.device_type || "") : ""; return new Date(event.occurred_at).toLocaleString("en-NG") + " · " + event.event_type + " · " + event.source + meta; }).join("\n") : "No telemetry events recorded."); }).catch(function (error) { window.alert(error.message); }).finally(function () { telemetry.disabled = false; }); };
       action.appendChild(telemetry);
       if (device.status === "ACTIVE") {
         var button = document.createElement("button"); button.type = "button"; button.className = "button customer-row-action"; button.textContent = "De-authenticate";

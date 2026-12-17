@@ -30,7 +30,7 @@ type guestRedeemerStub struct {
 	redemption vouchers.Redemption
 }
 
-func (s *guestRedeemerStub) RedeemForDevice(_ context.Context, _, _, _, _ string) (vouchers.Redemption, error) {
+func (s *guestRedeemerStub) RedeemForDevice(_ context.Context, _, _, _, _, _, _ string) (vouchers.Redemption, error) {
 	s.calls++
 	if s.redemption.SubscriptionID == "" {
 		s.redemption.SubscriptionID = "33333333-3333-4333-8333-333333333333"

@@ -59,15 +59,15 @@ func TestRedeemForDevicePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:ff", "10.251.0.2")
+	first, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:ff", "10.251.0.2", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:ff", "10.251.0.2")
+	second, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:ff", "10.251.0.2", "", "")
 	if err != nil || second.SubscriptionID != first.SubscriptionID || second.Queued != first.Queued {
 		t.Fatalf("repeat redemption: claim=%+v, first=%+v, error=%v", second, first, err)
 	}
-	if _, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:00", "10.251.0.2"); !errors.Is(err, ErrRedeemDenied) {
+	if _, err := redeemer.RedeemForDevice(ctx, tenantID, code, "aa:bb:cc:dd:ee:00", "10.251.0.2", "", ""); !errors.Is(err, ErrRedeemDenied) {
 		t.Fatalf("other device: %v", err)
 	}
 	var count int

@@ -23,14 +23,18 @@ test("guest requests only include the normalized code and connection context", (
   const connection = {
     client_mac: "00:11:22:33:44:55",
     nas_address: "10.10.0.1",
-    hotspot_login_url: "https://portal.example/login"
+    hotspot_login_url: "https://portal.example/login",
+    device_name: "Desktop browser",
+    device_type: "desktop"
   };
 
   assert.deepEqual(vouchers.guestRequest("  NC-2345-6789-ABCD  ", connection), {
     code: "NC23456789ABCD",
     client_mac: "00:11:22:33:44:55",
     nas_address: "10.10.0.1",
-    hotspot_login_url: "https://portal.example/login"
+    hotspot_login_url: "https://portal.example/login",
+    device_name: "Desktop browser",
+    device_type: "desktop"
   });
   assert.equal(vouchers.guestRequest("abc", connection), null);
   assert.equal(vouchers.guestRequest("NC-ABCDEF-GHJKLM-NPQRST", { client_mac: "", nas_address: "10.10.0.1", hotspot_login_url: "https://portal.example/login" }), null);

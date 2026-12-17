@@ -949,6 +949,17 @@
     return normalized.length === 12 ? normalized : "";
   }
 
+  function browserDeviceProfile() {
+    var ua = String(navigator.userAgent || ""), model = "", type = /Mobile|Android|iPhone|iPad/i.test(ua) ? (/iPad|Tablet/i.test(ua) ? "tablet" : "phone") : "desktop";
+    var android = ua.match(/Android[^;)]*;\s*(?:[a-z]{2}-[A-Z]{2};\s*)?([^;)]+?)(?:\s+Build\/[^;)]+)?[;)]/i);
+    if (navigator.userAgentData && navigator.userAgentData.model) model = String(navigator.userAgentData.model);
+    else if (/iPhone/i.test(ua)) model = "iPhone";
+    else if (/iPad/i.test(ua)) model = "iPad";
+    else if (android && android[1]) model = android[1].trim();
+    if (!model) model = type === "desktop" ? "Desktop browser" : (type === "tablet" ? "Android tablet" : "Android phone");
+    return { device_type: type, label: model.slice(0, 120) };
+  }
+
   function captureCurrentDevice() {
     var currentMAC = connection ? normalizeMAC(connection.client_mac) : "";
     if (!customerAuthenticated || !currentMAC) return Promise.resolve(null);
@@ -962,8 +973,13 @@
       });
     }).then(function (devices) {
       var current = devices.find(function (device) { return String(device.normalized_mac || "") === currentMAC; });
-      if (current) return current;
-      return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: "" }).then(function (result) {
+      var profile = browserDeviceProfile();
+      if (current) {
+        return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: current.label || profile.label, device_type: current.device_type || profile.device_type }).then(function (result) {
+          return result.response.ok && result.body.data ? result.body.data : current;
+        });
+      }
+      return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: profile.label, device_type: profile.device_type }).then(function (result) {
         if (!result.response.ok || !result.body.data) throw new Error(humanError(result.body, "We could not register this Wi-Fi device."));
         return result.body.data;
       });
@@ -1007,7 +1023,8 @@
         });
       }
       if (!currentMAC) return devices;
-      return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: "" }).then(function (result) {
+      var profile = browserDeviceProfile();
+      return postJSON("/api/v1/portal/devices", { mac: connection.client_mac, label: profile.label, device_type: profile.device_type }).then(function (result) {
         if (!result.response.ok || !result.body.data) throw new Error(humanError(result.body, "We could not register this Wi-Fi device."));
         devices.push(result.body.data);
         return postJSON("/api/v1/portal/devices/" + encodeURIComponent(result.body.data.id) + "/bind", {}).then(function (binding) {

@@ -165,8 +165,9 @@ func (h *HTTP) registerCustomerDevice(w http.ResponseWriter, r *http.Request, po
 		return
 	}
 	var input struct {
-		MAC   string `json:"mac"`
-		Label string `json:"label"`
+		MAC        string `json:"mac"`
+		Label      string `json:"label"`
+		DeviceType string `json:"device_type"`
 	}
 	d := json.NewDecoder(io.LimitReader(r.Body, 32<<10))
 	d.DisallowUnknownFields()
@@ -225,8 +226,9 @@ func (h *HTTP) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		MAC   string `json:"mac"`
-		Label string `json:"label"`
+		MAC        string `json:"mac"`
+		Label      string `json:"label"`
+		DeviceType string `json:"device_type"`
 	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -238,7 +240,7 @@ func (h *HTTP) register(w http.ResponseWriter, r *http.Request) {
 		security.WriteError(w, r, http.StatusBadRequest, "INVALID_DEVICE", "Device details are invalid.")
 		return
 	}
-	device, err := h.service.Register(r.Context(), p.TenantID, p.UserID, input.MAC, input.Label)
+	device, err := h.service.RegisterPortal(r.Context(), p.TenantID, p.UserID, input.MAC, input.Label, input.DeviceType)
 	switch {
 	case errors.Is(err, ErrInvalidRegistration):
 		security.WriteError(w, r, http.StatusBadRequest, "INVALID_DEVICE", "Device details are invalid.")

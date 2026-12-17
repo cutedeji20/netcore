@@ -80,6 +80,19 @@ func NewRegistration(mac, label string) (Registration, error) {
 	return Registration{NormalizedMAC: normalized, Label: label}, nil
 }
 
+func NewPortalRegistration(mac, label, deviceType string) (Registration, error) {
+	input, err := NewRegistration(mac, label)
+	if err != nil {
+		return Registration{}, err
+	}
+	deviceType = strings.TrimSpace(deviceType)
+	if len(deviceType) > 64 || strings.IndexFunc(deviceType, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return Registration{}, ErrInvalidRegistration
+	}
+	input.DeviceType = deviceType
+	return input, nil
+}
+
 // NewPOSRegistration validates a staff-enrolled payment terminal. Unlike a
 // customer portal device, a POS label is required so the audited record can be
 // identified without relying on a browser hostname.
@@ -191,6 +204,16 @@ func (s *Service) Register(ctx context.Context, tenantID, userID, mac, label str
 		return Device{}, ErrUnavailable
 	}
 	input, err := NewRegistration(mac, label)
+	if err != nil {
+		return Device{}, err
+	}
+	return s.store.Register(ctx, tenantID, userID, input)
+}
+func (s *Service) RegisterPortal(ctx context.Context, tenantID, userID, mac, label, deviceType string) (Device, error) {
+	if s == nil || s.store == nil || !validUUID(tenantID) || !validUUID(userID) {
+		return Device{}, ErrUnavailable
+	}
+	input, err := NewPortalRegistration(mac, label, deviceType)
 	if err != nil {
 		return Device{}, err
 	}

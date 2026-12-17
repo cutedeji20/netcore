@@ -46,7 +46,7 @@ type HTTP struct {
 }
 
 type GuestVoucherRedeemer interface {
-	RedeemForDevice(ctx context.Context, tenantID, code, mac, nas string) (vouchers.Redemption, error)
+	RedeemForDevice(ctx context.Context, tenantID, code, mac, nas, deviceName, deviceType string) (vouchers.Redemption, error)
 }
 
 func (h *HTTP) ConfigureReplacement(service *ReplacementService, enabled bool) {
@@ -188,6 +188,8 @@ func (h *HTTP) issue(w http.ResponseWriter, r *http.Request) {
 		ClientMAC       string `json:"client_mac"`
 		NASAddress      string `json:"nas_address"`
 		HotspotLoginURL string `json:"hotspot_login_url"`
+		DeviceName      string `json:"device_name"`
+		DeviceType      string `json:"device_type"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		security.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST", "Connection details are invalid.")
@@ -242,6 +244,8 @@ func (h *HTTP) guestIssue(w http.ResponseWriter, r *http.Request) {
 		ClientMAC       string `json:"client_mac"`
 		NASAddress      string `json:"nas_address"`
 		HotspotLoginURL string `json:"hotspot_login_url"`
+		DeviceName      string `json:"device_name"`
+		DeviceType      string `json:"device_type"`
 	}
 	if err := decodeJSON(r, &input); err != nil || strings.TrimSpace(input.Code) == "" {
 		security.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST", "Voucher code is required.")
@@ -272,7 +276,7 @@ func (h *HTTP) guestIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	redemption, err := h.voucherRedeemer.RedeemForDevice(r.Context(), h.guestTenantID, input.Code, normalizedMAC, nas.String())
+	redemption, err := h.voucherRedeemer.RedeemForDevice(r.Context(), h.guestTenantID, input.Code, normalizedMAC, nas.String(), input.DeviceName, input.DeviceType)
 	switch {
 	case err != nil:
 		h.logGuestVoucherFailure(r, "redemption", voucherRedemptionFailureStage(err), err)

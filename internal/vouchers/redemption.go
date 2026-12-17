@@ -30,7 +30,7 @@ type Redemption struct {
 }
 
 type RedemptionStore interface {
-	RedeemForDevice(context.Context, string, [32]byte, string, string) (Redemption, error)
+	RedeemForDevice(context.Context, string, [32]byte, string, string, string, string) (Redemption, error)
 	ActivateDue(context.Context, string, time.Time) (int, error)
 }
 
@@ -91,7 +91,7 @@ func validBearerCode(code string) bool {
 	return true
 }
 
-func (s *Redeemer) RedeemForDevice(ctx context.Context, tenantID, code, mac, nas string) (Redemption, error) {
+func (s *Redeemer) RedeemForDevice(ctx context.Context, tenantID, code, mac, nas, deviceName, deviceType string) (Redemption, error) {
 	if s == nil || s.store == nil || !validUUID(tenantID) || !validBearerCode(code) {
 		return Redemption{}, ErrRedeemDenied
 	}
@@ -103,5 +103,10 @@ func (s *Redeemer) RedeemForDevice(ctx context.Context, tenantID, code, mac, nas
 	if err != nil {
 		return Redemption{}, ErrRedeemDenied
 	}
-	return s.store.RedeemForDevice(ctx, tenantID, HashCode(code), normalizedMAC, address.String())
+	deviceName = strings.TrimSpace(deviceName)
+	deviceType = strings.TrimSpace(deviceType)
+	if len(deviceName) > 120 || len(deviceType) > 64 {
+		return Redemption{}, ErrRedeemDenied
+	}
+	return s.store.RedeemForDevice(ctx, tenantID, HashCode(code), normalizedMAC, address.String(), deviceName, deviceType)
 }

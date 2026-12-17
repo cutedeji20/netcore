@@ -184,6 +184,15 @@ func (s *PostgresStore) Register(ctx context.Context, tenantID, userID string, i
 		// Reusing an already-owned device is idempotent. A same-MAC device owned
 		// by another customer is left to the unique index and remains a conflict.
 		if err := tx.QueryRow(ctx, `SELECT id::text, normalized_mac, COALESCE(hostname, ''), COALESCE(device_type, ''), status, created_at FROM devices WHERE tenant_id=$1 AND customer_id=$2::uuid AND normalized_mac=$3 FOR UPDATE`, tenantID, customerID, input.NormalizedMAC).Scan(&device.ID, &device.NormalizedMAC, &device.Label, &device.DeviceType, &device.Status, &device.CreatedAt); err == nil {
+			if input.Label != "" || input.DeviceType != "" {
+				_, err := tx.Exec(ctx, `UPDATE devices SET hostname=CASE WHEN COALESCE(hostname,'')='' THEN NULLIF($4,'') ELSE hostname END,device_type=CASE WHEN COALESCE(device_type,'')='' THEN NULLIF($5,'') ELSE device_type END,last_seen_at=now(),last_seen_source='PORTAL',updated_at=now() WHERE tenant_id=$1 AND id=$2::uuid AND customer_id=$3::uuid`, tenantID, device.ID, customerID, input.Label, input.DeviceType)
+				if err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO device_telemetry_events (tenant_id,device_id,customer_id,event_type,source,occurred_at,device_metadata,actor_type) VALUES ($1,$2::uuid,$3::uuid,'LOGIN_SEEN','PORTAL',now(),jsonb_build_object('device_type',NULLIF($4,''),'device_name',NULLIF($5,'')),'CUSTOMER')`, tenantID, device.ID, customerID, input.DeviceType, input.Label); err != nil {
+				return err
+			}
 			return nil
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("devices: existing: %w", err)
@@ -196,7 +205,7 @@ func (s *PostgresStore) Register(ctx context.Context, tenantID, userID string, i
 			}
 			return fmt.Errorf("devices: register: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO device_telemetry_events (tenant_id, device_id, customer_id, event_type, source, actor_type, actor_id, device_metadata) VALUES ($1,$2::uuid,$3::uuid,'REGISTERED','PORTAL','CUSTOMER',$4::uuid,jsonb_build_object('device_type',NULLIF($5,'')))`, tenantID, device.ID, customerID, userID, input.DeviceType); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO device_telemetry_events (tenant_id, device_id, customer_id, event_type, source, actor_type, actor_id, device_metadata) VALUES ($1,$2::uuid,$3::uuid,'REGISTERED','PORTAL','CUSTOMER',$4::uuid,jsonb_build_object('device_type',NULLIF($5,''),'device_name',NULLIF($6,'')))`, tenantID, device.ID, customerID, userID, input.DeviceType, input.Label); err != nil {
 			return fmt.Errorf("devices: registration telemetry: %w", err)
 		}
 		return nil

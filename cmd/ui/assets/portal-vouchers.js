@@ -54,7 +54,9 @@
       code: normalizedCode,
       client_mac: mac,
       nas_address: nas,
-      hotspot_login_url: hotspot
+      hotspot_login_url: hotspot,
+      device_name: (navigator.userAgentData && navigator.userAgentData.model) || (/Android/i.test(navigator.userAgent) ? "Android phone" : (/iPhone/i.test(navigator.userAgent) ? "iPhone" : "Desktop browser")),
+      device_type: /Mobile|Android|iPhone|iPad/i.test(navigator.userAgent) ? "phone" : "desktop"
     };
   }
 
