@@ -3,6 +3,7 @@ package radiuscoa
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/subtle"
@@ -84,7 +85,15 @@ func makePacket(secret []byte, attrs Attributes) []byte {
 	}
 	add(44, attrs.AcctSessionID)
 	add(50, attrs.AcctUniqueID)
+	// MikroTik drops Disconnect-Requests without a Message-Authenticator when
+	// require-message-auth is enabled on the RADIUS server profile.
+	packet = append(packet, 80, 18)
+	messageAuthenticatorOffset := len(packet)
+	packet = append(packet, make([]byte, 16)...)
 	binary.BigEndian.PutUint16(packet[2:4], uint16(len(packet)))
+	h := hmac.New(md5.New, secret)
+	h.Write(packet)
+	copy(packet[messageAuthenticatorOffset:], h.Sum(nil))
 	return packet
 }
 
