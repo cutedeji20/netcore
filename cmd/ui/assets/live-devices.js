@@ -22,8 +22,10 @@
     var table = document.querySelector("#page-content .data-table"); if (!table) return;
     var body = table.querySelector("tbody"); body.replaceChildren();
     devices.forEach(function (device) {
-      var row = document.createElement("tr"), name = document.createElement("td");
-      name.textContent = (device.label || device.device_type || "Device") + " · " + mac(device.normalized_mac); row.appendChild(name);
+      var row = document.createElement("tr");
+      cell(row, device.label || "—");
+      cell(row, device.device_type || "—");
+      cell(row, mac(device.normalized_mac));
       cell(row, device.customer_name || device.customer_number);
       cell(row, device.last_ip);
       cell(row, device.last_seen_at ? new Date(device.last_seen_at).toLocaleString("en-NG") : "Never");
